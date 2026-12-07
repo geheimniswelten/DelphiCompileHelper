@@ -21,6 +21,9 @@ type
     Compiler: Integer;
     IDE, Name, Marketing, Key: string;
   end;
+  TProjectFormat = record
+    Compiler, First, Last: Integer; // ProjectVersion encoded as major * 1000 + minor.
+  end;
   TWideArgs = array[0..32767] of PWideChar;
   PWideArgs = ^TWideArgs;
 
@@ -59,6 +62,28 @@ const
     //(Compiler: 370; IDE: '37.0'; Name: '13.x'; Marketing: 'Florence';   Key: 'Software\Embarcadero\BDS\37.0')
   );
   Vendors: array[0..2] of string = ('Software\Borland', 'Software\CodeGear', 'Software\Embarcadero');
+  // Format ranges can overlap: keep every matching compiler as a candidate.
+  ProjectFormats: array[0..18] of TProjectFormat = (
+    (Compiler: 185; First:     0; Last:     0), // Delphi 2007: no ProjectVersion.
+    (Compiler: 200; First: 11001; Last: 12000),
+    (Compiler: 210; First: 12000; Last: 12000),
+    (Compiler: 220; First: 12002; Last: 12003),
+    (Compiler: 230; First: 13004; Last: 13004),
+    (Compiler: 240; First: 14003; Last: 14004),
+    (Compiler: 250; First: 14004; Last: 14006),
+    (Compiler: 260; First: 15000; Last: 15003),
+    (Compiler: 270; First: 15004; Last: 15004),
+    (Compiler: 280; First: 16000; Last: 16001),
+    (Compiler: 290; First: 17000; Last: 17002),
+    (Compiler: 300; First: 18000; Last: 18001),
+    (Compiler: 310; First: 18001; Last: 18002),
+    (Compiler: 320; First: 18002; Last: 18004),
+    (Compiler: 330; First: 18005; Last: 18008),
+    (Compiler: 340; First: 19000; Last: 19002),
+    (Compiler: 350; First: 19003; Last: 19005),
+    (Compiler: 360; First: 20001; Last: 20003),
+    (Compiler: 370; First: 20003; Last: 20005)
+  );
 
 var
   Delphis: array of TDelphi;
@@ -186,7 +211,7 @@ begin
     Lines.LoadFromFile(FileName);
     for var i := 0 to Lines.Count - 1 do begin
       Line := TrimLeft(Lines[i]);
-      if StartsText('@', Line) then
+      if StartsStr('@', Line) then
         Delete(Line, 1, 1);
       if not StartsText('set ', Line) then
         Continue;
@@ -381,10 +406,60 @@ begin
   Result := -1;
 end;
 
+function ProjectCode(Version: string): Integer;
+var
+  Parts: TArray<string>;
+  Major, Minor: Integer;
+begin
+  Result := 0;
+  Version := Trim(Version);
+  if Version = '' then
+    Exit;
+  for var C in Version do
+    if not CharInSet(C, ['0'..'9', '.']) then
+      Fail('Invalid ProjectVersion: ' + Version);
+  Parts := Version.Split(['.']);
+  if (Length(Parts) <> 2) or not TryStrToInt(Parts[0], Major)
+      or not TryStrToInt(Parts[1], Minor) then
+    Fail('Invalid ProjectVersion: ' + Version);
+  if (Major < 1) or (Major > 100000) or (Minor < 0) or (Minor > 999) then
+    Fail('Invalid ProjectVersion: ' + Version);
+  Result := Major * 1000 + Minor;
+end;
+
+function FormatDistance(Code: Integer; const F: TProjectFormat): Integer;
+begin
+  Result := Max(0, Max(F.First - Code, Code - F.Last));
+end;
+
+function ProjectDelphi(ProjectVersion: string): Integer;
+var
+  Code, NearestFormat, Distance, BestDistance: Integer;
+begin
+  Code := ProjectCode(ProjectVersion);
+  NearestFormat := MaxInt;
+  for var F in ProjectFormats do
+    NearestFormat := Min(NearestFormat, FormatDistance(Code, F));
+  Result := -1;
+  BestDistance := MaxInt;
+  for var i := 0 to High(Delphis) do
+    if (Delphis[i].App <> '') and (Delphis[i].Compiler >= 185) then begin
+      Distance := MaxInt;
+      for var F in ProjectFormats do
+        if FormatDistance(Code, F) = NearestFormat then
+          Distance := Min(Distance, Abs(Delphis[i].Compiler - F.Compiler));
+      if (Distance < BestDistance) or ((Distance = BestDistance)
+          and ((Result < 0) or (Delphis[i].Compiler > Delphis[Result].Compiler))) then begin
+        Result := i;
+        BestDistance := Distance;
+      end;
+    end;
+end;
+
 {$ENDREGION}
 {$REGION 'Project and Build'}
 
-procedure ReadProject(FileName: string; Configs, Platforms: TStrings; out Config, &Platform: string);
+procedure ReadProject(FileName: string; Configs, Platforms: TStrings; out Config, &Platform, ProjectVersion: string);
 var
   XML, Nodes, Node, KeyNode: OleVariant;
   Name, Key: string;
@@ -423,11 +498,14 @@ begin
   end;
   Config := '';
   &Platform := '';
+  ProjectVersion := '';
   Nodes := XML.selectNodes('/*[local-name()="Project"]/*[local-name()="PropertyGroup"][not(@Condition) or @Condition=""]/*');
   for var i := 0 to Integer(Nodes.length) - 1 do begin
     Node := Nodes.item[i];
     Name := Trim(VarToStr(Node.text));
-    if (Name = '') or ContainsText(Name, '$(') then
+    if SameText(VarToStr(Node.baseName), 'ProjectVersion') then
+      ProjectVersion := Name;
+    if (Name = '') or ContainsStr(Name, '$(') then
       Continue;
     if (Config = '') and SameText(VarToStr(Node.baseName), 'Config') then
       Config := Name;
@@ -566,7 +644,7 @@ begin
   end;
 end;
 
-function Compile(const D: TDelphi; ProjectFile, &Platform, Config: string; Extra: TStrings): DWORD;
+function Compile(const D: TDelphi; ProjectFile, Mode, &Platform, Config: string; Extra: TStrings): DWORD;
 var
   Env: TStringList;
   Block, MSBuild, Parameters: string;
@@ -588,13 +666,21 @@ begin
       if Pos('=', E) > 1 then
         Block := Block + E + #0;
     Block := Block + #0;
-    Parameters := QuoteArg(ProjectFile) + ' /nologo ' + QuoteArg('/p:Platform=' + &Platform) + ' ' + QuoteArg('/p:Config=' + Config);
+    case IndexStr(Mode, ['make', 'compile', 'build', 'clean']) of
+      2:   Mode := 'Build';
+      3:   Mode := 'Clean';
+      else Mode := 'Make';
+    end;
+    Parameters := QuoteArg(ProjectFile) + ' /nologo /t:' + Mode + ' '
+      + QuoteArg('/p:Platform=' + &Platform) + ' ' + QuoteArg('/p:Config=' + Config);
     if D.Profile <> '' then
       Parameters := Parameters + ' ' + QuoteArg('/p:BDSAppDataBaseDir=' + D.Profile);
     if D.x64 then
       Parameters := Parameters + ' ' + QuoteArg('/p:DCC_PreferredToolArchitecture=x64');
     for var E in Extra do
       Parameters := Parameters + ' ' + QuoteArg(E);
+    WriteLn('@> ', MSBuild, ' ' + Parameters);
+    Flush(Output);
     Result := RunProcess(MSBuild, Parameters, ExtractFilePath(ProjectFile), PChar(Block), GetStdHandle(STD_OUTPUT_HANDLE), False);
   finally
     Env.Free;
@@ -610,12 +696,14 @@ begin
   WriteLn;
   WriteLn('DelphiVersions:  -List | -DetailList | -FullList');
   WriteLn('ProjectInfos:    -Configs | -Platforms | -ActiveConfig <projekt.dproj>');
-  WriteLn('  -Compile <DelphiVersion>|Newest [-Platform|-P <Plattform>] [-Config|-C <Config>] <project.dproj> [...]');
+  WriteLn('BildProject:     -Compile <DelphiVersion>|Newest|Project [-Platform|-P <Plattform>] [-Config|-C <Config>] <project.dproj> [...]');
+  WriteLn('                         -Make | -Compile | -Build | -Clean (Compile=Make)');
+  WriteLn('                         ... = further MSBuild arguments');
+  WriteLn('                         -PARAM=VALUE can be separated by a space, =, or :.');
   WriteLn;
-  WriteLn('... = further MSBuild arguments');
   WriteLn('Also applies to .dpr/.dpk files: the corresponding .dproj file in the same directory is used.');
-  WriteLn('-Param=Value can be separated by a space, =, or :.');
-  WriteLn('DelphiVersion: 13.x, 13.x-profile, 13.x:x64, 13.x-profile:x64, Newest');
+  WriteLn('DelphiVersion: 13.x, 13.x-profile, 13.x:x64, 13.x-profile:x64, Newest, Project');
+  WriteLn('Project: nearest installed Delphi for ProjectVersion; newer Delphi wins ties.');
   WriteLn('Detail-/FullList: tab-separated list, including versions that are not installed.');
   WriteLn('ExitCode: MSBuild remains unchanged; 1 = startup/runtime error, 2 = invocation error.');
 end;
@@ -629,7 +717,10 @@ begin
   end;
   Write(D.Compiler, #9, D.IDE, #9, Name, #9, D.Marketing, #9, D.Key);
   if Mode = 'fulllist' then
-    Write(#9, D.App, #9, D.Framework, #9, D.MSBuild);
+    if D.MSBuild <> '' then
+      Write(#9, D.App, #9, D.MSBuild)
+    else
+      Write(#9, D.App, #9, IncludeTrailingPathDelimiter(D.Framework));
   WriteLn;
 end;
 
@@ -684,7 +775,7 @@ begin
         Value := Args[Index];
     end;
   end;
-  if (Value = '') or StartsText('-', Value) then
+  if (Value = '') or StartsStr('-', Value) then
     Fail('Option value missing.');
   Result := Value;
 end;
@@ -692,7 +783,7 @@ end;
 function Main: DWORD;
 var
   Args, Extra, Configs, Platforms: TStringList;
-  Mode, Option, Value, Version, &Platform, Config, ProjectFile, ActiveConfig, ActivePlatform: string;
+  Mode, Option, Value, Version, &Platform, Config, ProjectFile, ActiveConfig, ActivePlatform, ProjectVersion: string;
   i, Separator, Index: Integer;
 begin
   Result := 0;
@@ -709,14 +800,14 @@ begin
     Mode := '';
     i := 0;
     while i < Args.Count do begin
-      if MatchText(Mode, ['compile', 'build']) and (ProjectFile <> '') then begin
+      if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) and (ProjectFile <> '') then begin
         Extra.Add(Args[i]);
         Inc(i);
         Continue;
       end;
       Option := Args[i];
       Value := '';
-      if StartsText('-', Option) then begin
+      if StartsStr('-', Option) then begin
         Delete(Option, 1, 1);
         Separator := 1;
         while (Separator <= Length(Option)) and not CharInSet(Option[Separator], ['=', ':']) do
@@ -726,17 +817,17 @@ begin
           SetLength(Option, Separator - 1);
         end;
         Option := LowerCase(Option);
-        if MatchText(Option, ['compile', 'build', 'list', 'detaillist', 'fulllist', 'configs', 'platforms', 'activeconfig']) then begin
+        if MatchStr(Option, ['make', 'compile', 'build', 'clean', 'list', 'detaillist', 'fulllist', 'configs', 'platforms', 'activeconfig']) then begin
           if Mode <> '' then
             Fail('Only one command per call is permitted.');
           Mode := Option;
-          if MatchText(Mode, ['compile', 'build']) then
+          if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) then
             Version := OptionValue(Args, i, Value)
           else if Value <> '' then
             Fail('This command has no option value: ' + Option);
-        end else if MatchText(Option, ['platform', 'p']) then
+        end else if MatchStr(Option, ['platform', 'p']) then
           &Platform := OptionValue(Args, i, Value)
-        else if MatchText(Option, ['config', 'c']) then
+        else if MatchStr(Option, ['config', 'c']) then
           Config := OptionValue(Args, i, Value)
         else
           Extra.Add(Args[i]);
@@ -749,10 +840,10 @@ begin
     end;
     if Mode = '' then
       Fail('Command missing. Help: -Help');
-    if not MatchText(Mode, ['compile', 'build']) then
+    if not MatchStr(Mode, ['make', 'compile', 'build', 'clean']) then
       if (Extra.Count <> 0) or (&Platform <> '') or (Config <> '') then
         Fail('Unexpected arguments for -' + Mode);
-    if MatchText(Mode, ['list', 'detaillist', 'fulllist']) then begin
+    if MatchStr(Mode, ['list', 'detaillist', 'fulllist']) then begin
       if ProjectFile <> '' then
         Fail('List commands do not expect a project file.');
       LoadDelphis;
@@ -767,7 +858,7 @@ begin
       if not FileExists(ProjectFile) then
         Fail('No .dproj file with the same name found for ' + Option + ': ' + ProjectFile);
     end;
-    ReadProject(ProjectFile, Configs, Platforms, ActiveConfig, ActivePlatform);
+    ReadProject(ProjectFile, Configs, Platforms, ActiveConfig, ActivePlatform, ProjectVersion);
     if Mode = 'configs' then
       for i := 0 to Configs.Count - 1 do
         WriteLn(Configs[i]);
@@ -776,26 +867,29 @@ begin
         WriteLn(Platforms[i]);
     if Mode = 'activeconfig' then
       WriteLn(ActivePlatform, ' ', ActiveConfig);
-    if Mode <> 'compile' then
-      Exit;
-    if &Platform = '' then
-      &Platform := ActivePlatform;
-    if Config = '' then
-      Config := ActiveConfig;
-    Index := Platforms.IndexOf(&Platform);
-    if Index < 0 then
-      Fail('Platform not activated in the project: ' + &Platform);
-    &Platform := Platforms[Index];
-    Index := Configs.IndexOf(Config);
-    if Index >= 0 then
-      Config := Configs[Index]
-    else if not SameText(Config, ActiveConfig) then
-      Fail('Configuration not found: ' + Config);
-    LoadDelphis;
-    Index := FindDelphi(Version);
-    if Index < 0 then
-      Fail('Delphi installation not found: ' + Version);
-    Result := Compile(Delphis[Index], ProjectFile, &Platform, Config, Extra);
+    if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) then begin
+      if &Platform = '' then
+        &Platform := ActivePlatform;
+      if Config = '' then
+        Config := ActiveConfig;
+      Index := Platforms.IndexOf(&Platform);
+      if Index < 0 then
+        Fail('Platform not activated in the project: ' + &Platform);
+      &Platform := Platforms[Index];
+      Index := Configs.IndexOf(Config);
+      if Index >= 0 then
+        Config := Configs[Index]
+      else if not SameText(Config, ActiveConfig) then
+        Fail('Configuration not found: ' + Config);
+      LoadDelphis;
+      if SameText(Version, 'Project') then
+        Index := ProjectDelphi(ProjectVersion)
+      else
+        Index := FindDelphi(Version);
+      if Index < 0 then
+        Fail('Delphi installation not found: ' + Version);
+      Result := Compile(Delphis[Index], ProjectFile, Mode,&Platform, Config, Extra);
+    end;
   finally
     Platforms.Free;
     Configs.Free;

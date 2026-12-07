@@ -13,6 +13,7 @@ DelphiCompileHelper -Platforms Projekt.dproj
 DelphiCompileHelper -Platfoms Projekt.dproj
 DelphiCompileHelper -ActiveConfig Projekt.dproj
 DelphiCompileHelper -Compile Newest -P Win32 -C Release Projekt.dproj /t:Build /verbosity:minimal
+DelphiCompileHelper -Compile Project -C Release Projekt.dproj
 DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dproj /t:Rebuild
 ```
 
@@ -23,6 +24,12 @@ Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet 
 Helper-Optionen stehen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. MSBuild erhaelt immer die aufgeloeste `.dproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
 
 Fehlende `-P`/`-C` verwenden die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
+
+`Project` waehlt anhand von `<ProjectVersion>` die naechstpassende installierte Delphi-Version. Zuerst werden die naechsten bekannten Projektformate bestimmt; mehrere gleich passende Compiler bleiben Kandidaten. Danach gewinnt die vorhandene Installation mit dem kleinsten Abstand ihrer CompilerVersion zu diesen Kandidaten. Bei gleichem Abstand wird die neuere Delphi-Version verwendet. Innerhalb derselben Version bleibt die normale Prioritaet von Standardprofil und Architektur erhalten.
+
+Beispiele: `20.5` passt zu Delphi 13; bei installierten Versionen 12 und 14 gewinnt deshalb die 14. `20.3` passt sowohl zu Delphi 12 als auch 13: sind beide installiert, gewinnt 13; sind nur 12 und 14 installiert, gewinnt die genau passende 12. Unbekannte Projektformate verwenden die naechste bekannte Formatzuordnung. Die Erkennung zukuenftiger Installationen funktioniert weiterhin unabhaengig davon.
+
+Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltige Werte liefern einen Aufruffehler. Die Bestandteile werden als Ganzzahlen gelesen: `20.10` liegt nach `20.9`. Die Projektdaten werden dabei ausschliesslich gelesen. `Project` funktioniert auch mit den Befehlen `-Build` und `-Clean`.
 
 ## Listen
 

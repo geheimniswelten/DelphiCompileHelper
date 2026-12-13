@@ -1,6 +1,11 @@
-/build/
-/__history/
-/__recovery/
+/DelphiCompileHelper/__history/
+/DelphiCompileHelper/__recovery/
+/DelphiCompileHelper/build/
+
+/DelphiRegisterHelper/build/
+
+/tests/__pycache__/
+
 *.dcu
 *.dproj.local
 *.identcache
@@ -10,4 +15,4 @@
 *.map
 *.tvsconfig
 *.stat
-/*.~dsk
+*.~dsk

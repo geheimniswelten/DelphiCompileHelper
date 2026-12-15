@@ -6,10 +6,10 @@ Beide EXE-Dateien funktionieren eigenständig und können einzeln in andere Proj
 
 ## Aufbau des Quellrepositories
 
-Die gemeinsame Anleitung bleibt im Hauptverzeichnis. Die Projekte liegen getrennt:
+Die Release-EXEs beider Projekte liegen nach dem Build (Release/Win32) neben dieser Anleitung im Hauptverzeichnis.
 
-- `DelphiCompileHelper/DelphiCompileHelper.dproj`: Konsolenprojekt; die EXE liegt nach dem Build unter `DelphiCompileHelper/DelphiCompileHelper.exe`.
-- `DelphiRegisterHelper/DelphiRegisterHelper.dproj`: VCL-Projekt; die EXE liegt nach Release/Win32 unter `DelphiRegisterHelper/build/Win32/Release/DelphiRegisterHelper.exe`.
+- `DelphiCompileHelper/DelphiCompileHelper.dproj`: Konsolenprojekt.
+- `DelphiRegisterHelper/DelphiRegisterHelper.dproj`: VCL-Projekt.
 - Die gemeinsamen Units für IDE-Erkennung und Package-Verwaltung liegen in `DelphiCompileHelper/` und werden von beiden Projekten verwendet.
 
 ## DelphiCompileHelper verwenden

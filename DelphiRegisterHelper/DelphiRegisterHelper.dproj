@@ -34,6 +34,7 @@
     <DCC_DebugInformation>0</DCC_DebugInformation>
     <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
     <DCC_Optimize>true</DCC_Optimize>
+    <DCC_ExeOutput>..</DCC_ExeOutput>
   </PropertyGroup>
   <ItemGroup>
     <DelphiCompile Include="DelphiRegisterHelper.dpr"><MainSource>MainSource</MainSource></DelphiCompile>

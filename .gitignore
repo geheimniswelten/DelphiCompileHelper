@@ -1,11 +1,13 @@
-/DelphiCompileHelper/__history/
-/DelphiCompileHelper/__recovery/
 /DelphiCompileHelper/build/
+/DelphiCompileHelper.exe
 
 /DelphiRegisterHelper/build/
+/DelphiRegisterHelper.exe
 
 /tests/__pycache__/
 
+__history/
+__recovery/
 *.dcu
 *.dproj.local
 *.identcache

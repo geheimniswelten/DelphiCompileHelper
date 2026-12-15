@@ -4,10 +4,10 @@ Kleine Windows-Konsolenanwendung. Die CLI verwendet keine VCL und keine Laufzeit
 
 ## Verzeichnisstruktur
 
-- `DelphiCompileHelper/`: CLI-Projekt, gemeinsame Units, Manifest, Ressourcen und CLI-EXE.
+- `DelphiCompileHelper/`: CLI-Projekt, gemeinsame Units, Manifest und Ressourcen.
 - `DelphiRegisterHelper/`: VCL-Projekt mit Formular, Manifest und Build-Ausgaben.
 - `tests/`: gemeinsame Integrationstests.
-- `DelphiCompileHelper-ReadMe.md`: portable Kurzanleitung fuer beide Programme im Hauptverzeichnis.
+- `DelphiCompileHelper-ReadMe.md`: portable Kurzanleitung fuer beide Programme. Die Release-EXEs liegen neben ihr im Hauptverzeichnis.
 
 Die folgenden CLI-Beispiele gelten im Verzeichnis der EXE beziehungsweise bei einem Eintrag im Suchpfad. Build-Befehle mit Unterverzeichnissen werden aus dem Repository-Hauptverzeichnis aufgerufen.
 
@@ -182,7 +182,7 @@ Unterhalb der Liste stehen **Alle registrieren**, **Alle deregistrieren** und **
 msbuild DelphiRegisterHelper\DelphiRegisterHelper.dproj /t:Build /p:Config=Release /p:Platform=Win32
 ```
 
-Ausgabe: `DelphiRegisterHelper\build\Win32\Release\DelphiRegisterHelper.exe`. Die Win32-Anwendung kann auch Win64-BPLs pruefen und fuer x64-IDEs verwalten. Die Projektoption `Manifest_File` bindet das eigene `DelphiRegisterHelper.manifest` ein; die DPR bindet die Projektressource mit `{$R *.res}`. Das Manifest aktiviert Common Controls 6, Windows-Kompatibilitaet, System-DPI-Erkennung und lange Pfade bei Ausfuehrung als normaler Benutzer. Der Laden-Dialog verwendet `TFileOpenDialog` mit Mehrfachauswahl und expliziter COM-Initialisierung.
+Release/Win32 erzeugt `DelphiRegisterHelper.exe` im Hauptverzeichnis. Die Win32-Anwendung kann auch Win64-BPLs pruefen und fuer x64-IDEs verwalten. Die Projektoption `Manifest_File` bindet das eigene `DelphiRegisterHelper.manifest` ein; die DPR bindet die Projektressource mit `{$R *.res}`. Das Manifest aktiviert Common Controls 6, Windows-Kompatibilitaet, System-DPI-Erkennung und lange Pfade bei Ausfuehrung als normaler Benutzer. Der Laden-Dialog verwendet `TFileOpenDialog` mit Mehrfachauswahl und expliziter COM-Initialisierung.
 
 ## Pruefungen
 
@@ -196,10 +196,14 @@ Ausgabe: `DelphiRegisterHelper\build\Win32\Release\DelphiRegisterHelper.exe`. Di
 msbuild DelphiCompileHelper\DelphiCompileHelper.dproj /t:Build /p:Config=Release /p:Platform=Win32
 ```
 
-Ausgabe: `DelphiCompileHelper/DelphiCompileHelper.exe`. MSBuild bindet `DelphiCompileHelper.manifest` als Ressource ein. Fuer einen direkten DCC-Build im Verzeichnis `DelphiCompileHelper/` erzeugt `brcc32 DelphiCompileHelper.rc` dieselbe Ressource. Das Manifest enthaelt asInvoker, longPathAware und OSCompatibility fuer Vista, 7, 8, 8.1 sowie Windows 10/11.
+Release/Win32 erzeugt `DelphiCompileHelper.exe` im Hauptverzeichnis. MSBuild bindet `DelphiCompileHelper.manifest` als Ressource ein. Fuer einen direkten DCC-Build im Verzeichnis `DelphiCompileHelper/` erzeugt `brcc32 DelphiCompileHelper.rc` dieselbe Ressource. Das Manifest enthaelt asInvoker, longPathAware und OSCompatibility fuer Vista, 7, 8, 8.1 sowie Windows 10/11.
 
 Eigene Aufruffehler liefern ExitCode 2; Start-/Laufzeitfehler liefern 1. Ein MSBuild-Fehler wird unveraendert durchgereicht. Nach einem erfolgreichen Build kann eine angeforderte Package-Registrierung noch fehlschlagen. Eine Abfrage liefert 0, wenn jeder Suchbegriff mindestens einen aktivierten passenden Eintrag hat, sonst 1; ungueltige BPL-Dateien liefern 2.
 
 Weitere Referenzen: [64-Bit-IDE und Package-Registry](https://docwiki.embarcadero.com/RADStudio/Florence/en/64-bit_IDE), [Package- und Compiler-Versionen](https://docwiki.embarcadero.com/RADStudio/Florence/en/Compiler_Versions).
 
 Referenzen: [Compiler-Versionen](https://docwiki.embarcadero.com/RADStudio/Florence/en/Compiler_Versions_Table), [Florence-Versionierung](https://docwiki.embarcadero.com/RADStudio/Florence/en/What's_New), [IDE-Profile](https://docwiki.embarcadero.com/RADStudio/Florence/en/IDE_Command_Line_Switches_and_Options), [Windows-Manifeste](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests).
+
+## GitHub-Release
+
+Die Projektgruppe `DelphiHelpers.groupproj` enthaelt beide Projekte. Beide als Release/Win32 bauen. Anschliessend `RELEASE.cmd` starten, die Version ohne fuehrendes v eingeben und den Tag-Push bestaetigen. Git und GitHub CLI muessen installiert sein. Das Skript taggt den aktuellen Commit und haengt `DelphiCompileHelper.exe`, `DelphiRegisterHelper.exe` und `DelphiCompileHelper-ReadMe.md` einzeln an das GitHub-Release.

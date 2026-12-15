@@ -1,0 +1,48 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{174CB32C-B3D6-4E90-A55F-F56774A508FA}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="DelphiCompileHelper\DelphiCompileHelper.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="DelphiRegisterHelper\DelphiRegisterHelper.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="DelphiCompileHelper">
+        <MSBuild Projects="DelphiCompileHelper\DelphiCompileHelper.dproj"/>
+    </Target>
+    <Target Name="DelphiCompileHelper:Clean">
+        <MSBuild Projects="DelphiCompileHelper\DelphiCompileHelper.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="DelphiCompileHelper:Make">
+        <MSBuild Projects="DelphiCompileHelper\DelphiCompileHelper.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="DelphiRegisterHelper">
+        <MSBuild Projects="DelphiRegisterHelper\DelphiRegisterHelper.dproj"/>
+    </Target>
+    <Target Name="DelphiRegisterHelper:Clean">
+        <MSBuild Projects="DelphiRegisterHelper\DelphiRegisterHelper.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="DelphiRegisterHelper:Make">
+        <MSBuild Projects="DelphiRegisterHelper\DelphiRegisterHelper.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="DelphiCompileHelper;DelphiRegisterHelper"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="DelphiCompileHelper:Clean;DelphiRegisterHelper:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="DelphiCompileHelper:Make;DelphiRegisterHelper:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

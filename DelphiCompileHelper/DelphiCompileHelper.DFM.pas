@@ -120,7 +120,8 @@ var
     ValueEnd := StringStart + NativeInt(ByteCount);
     Reader.Position := ValueEnd;
 
-    if not (Kind in [vaString, vaLString]) then Exit;
+    if not (Kind in [vaString, vaLString]) then
+      Exit;
     for I := StringStart to ValueEnd - 1 do
       if Data[I] > 127 then begin
         // ObjectBinaryToText narrows legacy ANSI strings back to bytes. Use its Unicode path instead.
@@ -222,7 +223,8 @@ var
   Error: DWORD;
 begin
   Result := (Length(Original) <> Text.Size) or not CompareMem(Pointer(Original), Text.Memory, Length(Original));
-  if not Result then Exit;
+  if not Result then
+    Exit;
 
   TempFile := TPath.Combine(ExtractFilePath(FileName), '.dch-' + TGUID.NewGuid.ToString + '.tmp');
   BackupFile := TempFile + '.bak';
@@ -263,7 +265,8 @@ begin
         PrepareBinaryDFM(Data, Binary)
       else
         TextToDFMBinary(Data, EncodingName, Binary);
-      if not (IsBinary or FormatFile) then Exit;
+      if not (IsBinary or FormatFile) then
+        Exit;
 
       Text := TMemoryStream.Create;
       try
@@ -285,3 +288,4 @@ begin
 end;
 
 end.
+

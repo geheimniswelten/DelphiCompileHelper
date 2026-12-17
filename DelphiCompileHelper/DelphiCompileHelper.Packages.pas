@@ -25,16 +25,12 @@ type
     X64, DesignTime: Boolean;
   end;
 
-function ReadPackageInfo(const FileName: string): TPackageInfo;
-function ReadPackageRegistration(const Target: TPackageTarget; const FileName: string;
-  IgnorePath: Boolean = False): TPackageRegistration;
+function  ReadPackageInfo(const FileName: string): TPackageInfo;
+function  ReadPackageRegistration(const Target: TPackageTarget; const FileName: string; IgnorePath: Boolean = False): TPackageRegistration;
 procedure ExpandPackageSpecs(Specs, Files: TStrings);
-procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets;
-  DryRun: Boolean; CompilerOverride: Integer = 0; Quiet: Boolean = False);
-procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean;
-  Quiet: Boolean = False);
-function QueryPackages(Specs: TStrings; const Targets: TPackageTargets;
-  CompilerOverride: Integer = 0): Boolean;
+procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean; CompilerOverride: Integer = 0; Quiet: Boolean = False);
+procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean; Quiet: Boolean = False);
+function  QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer = 0): Boolean;
 
 implementation
 
@@ -63,8 +59,7 @@ type
     function U32(Offset: NativeInt): Cardinal;
     function AddressRange(Address: Cardinal): TImageRange;
     function Directory(Index: Cardinal): TImageRange;
-    function ResourceEntry(DirectoryOffset: NativeInt; ID: Integer;
-      const Name: string; IsDirectory: Boolean): NativeInt;
+    function ResourceEntry(DirectoryOffset: NativeInt; ID: Integer; const Name: string; IsDirectory: Boolean): NativeInt;
     function Resource(const Name: string): TImageRange;
     function ZeroString(Offset, Limit: NativeInt; out Next: NativeInt): string;
     function ImportedCompiler: Integer;
@@ -205,8 +200,7 @@ begin
   Result.Size := Size;
 end;
 
-function TPackageImage.ResourceEntry(DirectoryOffset: NativeInt; ID: Integer;
-  const Name: string; IsDirectory: Boolean): NativeInt;
+function TPackageImage.ResourceEntry(DirectoryOffset: NativeInt; ID: Integer; const Name: string; IsDirectory: Boolean): NativeInt;
 var
   Header, Count, Entry, NameOffset, NameLength: NativeInt;
   EntryName, EntryOffset: Cardinal;
@@ -290,13 +284,13 @@ end;
 function CompilerForLibrary(const Name: string): Integer;
 var
   Base, Prefix: string;
-  Suffix: Integer;
+  Start, Suffix: Integer;
 begin
   Result := 0;
   Base := LowerCase(Name);
   if EndsStr('.bpl', Base) or EndsStr('.dcp', Base) then
     Base := ChangeFileExt(Base, '');
-  var Start := Length(Base);
+  Start := Length(Base);
   while (Start > 0) and CharInSet(Base[Start], ['0'..'9']) do
     Dec(Start);
   Prefix := Copy(Base, 1, Start);
@@ -321,9 +315,9 @@ begin
     140..290:
       if Suffix mod 10 = 0 then
         Result := Suffix + 70;
-  else
-    if Suffix >= 370 then
-      Result := Suffix;
+    else
+      if Suffix >= 370 then
+        Result := Suffix;
   end;
 end;
 
@@ -361,16 +355,16 @@ const
   CompilerMarker = ' compiler version ';
 var
   // The compiler writes an ASCII identification string into Windows packages.
-  ImageText, Platform, Marker: AnsiString;
+  ImageText, &Platform, Marker: AnsiString;
   SearchFrom, MarkerStart, VersionStart, Stop, Dot, Major, Minor: Integer;
 begin
   Result := 0;
   SetString(ImageText, PAnsiChar(Pointer(FBytes)), Length(FBytes));
   if FX64 then
-    Platform := VersionPattern + '64'
+    &Platform := VersionPattern + '64'
   else
-    Platform := VersionPattern + '32';
-  Marker := Platform + CompilerMarker;
+    &Platform := VersionPattern + '32';
+  Marker := &Platform + CompilerMarker;
   SearchFrom := 1;
   while SearchFrom <= Length(ImageText) do begin
     MarkerStart := System.AnsiStrings.PosEx(Marker, ImageText, SearchFrom);
@@ -398,7 +392,7 @@ var
   Info, Description, ExportDirectory, ExportName: TImageRange;
   Flags, Count: Cardinal;
   Cursor, Limit, Next: NativeInt;
-  FromRequires, FromImports, FromProducer, Compiler: Integer;
+  FromRequires, FromImports, FromProducer, Compiler, Terminator: Integer;
   UnitFlags: Byte;
   UnitName: string;
 begin
@@ -462,8 +456,7 @@ begin
     ExportDirectory := Directory(0);
     if (ExportDirectory.Size >= 40) and (U32(ExportDirectory.Offset + 12) <> 0) then begin
       ExportName := AddressRange(U32(ExportDirectory.Offset + 12));
-      Result.Compiler := CompilerForLibrary(ZeroString(ExportName.Offset,
-        ExportName.Offset + ExportName.Size, Next));
+      Result.Compiler := CompilerForLibrary(ZeroString(ExportName.Offset, ExportName.Offset + ExportName.Size, Next));
     end;
   end;
   Result.FileName := FFileName;
@@ -475,7 +468,7 @@ begin
   Result.Description := '';
   if Description.Size > 0 then begin
     SetString(Result.Description, PChar(@FBytes[Description.Offset]), Description.Size div SizeOf(Char));
-    var Terminator := Pos(#0, Result.Description);
+    Terminator := Pos(#0, Result.Description);
     if Terminator > 0 then
       SetLength(Result.Description, Terminator - 1);
   end;
@@ -505,6 +498,7 @@ var
   Path, Candidate: string;
   Matches: TStringList;
   Search: TSearchRec;
+  Found: Boolean;
   Code: Integer;
 begin
   Matches := TStringList.Create;
@@ -520,7 +514,7 @@ begin
       end;
       if HasWildcard(ExtractFilePath(Path)) then
         raise EArgumentException.CreateFmt('Use wildcards in the BPL filename only: %s', [Spec]);
-      var Found := False;
+      Found := False;
       Code := FindFirst(Path, faAnyFile, Search);
       if Code = 0 then
         try
@@ -563,14 +557,14 @@ end;
 
 function InstallerPath(const ValueName: string; const Target: TPackageTarget): string;
 var
-  Base, Expanded: string;
+  Macro, Base, Expanded: string;
   EndMacro: Integer;
   Size: DWORD;
 begin
   Result := ValueName;
   EndMacro := Pos(')', Result);
   if StartsStr('$(', Result) and (EndMacro > 2) then begin
-    var Macro := Copy(Result, 3, EndMacro - 3);
+    Macro := Copy(Result, 3, EndMacro - 3);
     if SameText(Macro, 'BDSBIN') and (Target.App <> '') then
       Base := ExtractFileDir(Target.App)
     else if SameText(Macro, 'BDS') then
@@ -712,8 +706,7 @@ begin
     Result.RegisteredPath := PathForEntry(Entry, Target);
 end;
 
-function ReadPackageRegistration(const Target: TPackageTarget; const FileName: string;
-  IgnorePath: Boolean): TPackageRegistration;
+function ReadPackageRegistration(const Target: TPackageTarget; const FileName: string; IgnorePath: Boolean): TPackageRegistration;
 var
   Known, Disabled: TStringList;
   Entry: string;
@@ -731,8 +724,7 @@ begin
   end;
 end;
 
-procedure SelectRegistrationEntry(const Target: TPackageTarget; const Info: TPackageInfo;
-  out Key, ValueName: string);
+procedure SelectRegistrationEntry(const Target: TPackageTarget; const Info: TPackageInfo; out Key, ValueName: string);
 var
   Entries: TStringList;
   Candidate: string;
@@ -817,8 +809,7 @@ begin
   Result := (Target.Key <> '') and (Target.Compiler = Info.Compiler) and (Target.X64 = Info.X64);
 end;
 
-procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets;
-  DryRun: Boolean; CompilerOverride: Integer; Quiet: Boolean);
+procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean; CompilerOverride: Integer; Quiet: Boolean);
 type
   TRegistration = record
     Target: TPackageTarget;
@@ -934,6 +925,7 @@ var
   Entries: TStringList;
   Matched: TArray<Boolean>;
   Item: TRemoval;
+  Selected: Boolean;
   Registry: TRegistry;
 begin
   if (Specs.Count = 0) or (Length(Targets) = 0) then
@@ -950,7 +942,7 @@ begin
         Item.Key := PackageSubKey(Target, SubKey);
         RegistryValues(Item.Key, Entries);
         for var Entry in Entries do begin
-          var Selected := False;
+          Selected := False;
           for var I := 0 to Specs.Count - 1 do
             if MatchFileName(PackageBaseName(Specs[I]), PackageBaseName(Entry)) then begin
               Matched[I] := True;
@@ -989,14 +981,13 @@ begin
   end;
 end;
 
-function QueryPackages(Specs: TStrings; const Targets: TPackageTargets;
-  CompilerOverride: Integer): Boolean;
+function QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer): Boolean;
 var
   FileSpecs, Files, Names, Known, Disabled: TStringList;
   Info: TPackageInfo;
   Registration: TPackageRegistration;
   Entry, Status: string;
-  Found: Boolean;
+  Found, FoundInTarget: Boolean;
 begin
   if Length(Targets) = 0 then
     raise EArgumentException.Create('No matching installed IDEs.');
@@ -1018,7 +1009,7 @@ begin
       Found := False;
       for var Target in Targets do begin
         ReadKnownAndDisabled(Target, Known, Disabled);
-        var FoundInTarget := False;
+        FoundInTarget := False;
         for Entry in Known do
           if MatchFileName(Spec, PackageBaseName(Entry)) then begin
             FoundInTarget := True;

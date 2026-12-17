@@ -16,7 +16,7 @@ Die Release-EXEs beider Projekte liegen nach dem Build (Release/Win32) neben die
 
 Für reguläre externe Builds `DelphiCompileHelper.exe` mit der vorhandenen `.dproj` verwenden. In IDE und Skript gibt dieselbe Projektdatei die Suchpfade, Ausgabeverzeichnisse und Defines vor. Dafür dieselbe Delphi-Version und dasselbe IDE-Profil verwenden. Mit `-P` und `-C` bei Bedarf die Plattform und Konfiguration des IDE-Builds wählen. Bedingte DPROJ-Vorgaben wie `Platform` und `Config` greifen, wenn die jeweilige Eigenschaft noch leer ist.
 
-Der Helper lädt die zur Delphi-Installation passende `rsvars.bat` beziehungsweise `rsvars64.bat` und startet MSBuild mit der DPROJ. Direkte MSBuild- oder DCC-Aufrufe sind für gezielte Diagnosen gedacht.
+Der Helper lädt die zur Delphi-Installation passende `rsvars.bat` beziehungsweise `rsvars64.bat` und startet MSBuild mit der `.dproj` oder `.groupproj`. Direkte MSBuild- oder DCC-Aufrufe sind für gezielte Diagnosen gedacht.
 
 PowerShell-Beispiele aus dem Verzeichnis der EXE; Projektpfad, Plattform und Konfiguration an das Zielprojekt anpassen:
 
@@ -28,6 +28,7 @@ PowerShell-Beispiele aus dem Verzeichnis der EXE; Projektpfad, Plattform und Kon
 .\DelphiCompileHelper.exe -ActiveConfig "MeinProjekt.dproj"
 
 .\DelphiCompileHelper.exe -Build Project -P Win32 -C Release "MeinProjekt.dproj" /verbosity:minimal
+.\DelphiCompileHelper.exe -Build 13 -P Win32 -C Release "MeineProjektgruppe.groupproj"
 $LASTEXITCODE
 ```
 
@@ -35,9 +36,14 @@ $LASTEXITCODE
 - `-P`/`-Platform` bestimmt die Zielplattform, `-C`/`-Config` die Build-Konfiguration. Ohne diese Angaben gelten die gespeicherten DPROJ-Vorgaben. Verfügbare Werte vorher mit `-Platforms` und `-Configs` abfragen.
 - Helper-Optionen stehen **vor** der Projektdatei. Alle Argumente **danach** gehen unverändert an MSBuild. Damit lassen sich Werte für einen Testbuild gezielt per `/p:` überschreiben, etwa für einen separaten Ausgabeordner. Für einen vollständigen Build `-Build` verwenden. Pfade mit Leerzeichen in Anführungszeichen setzen.
 - Statt `.dproj` sind auch `.dpr` und `.dpk` möglich, sofern daneben die gleichnamige `.dproj` liegt.
+- Für `.groupproj` eine installierte Delphi-Version oder `Newest` angeben. Ohne `-P` und `-C` wertet MSBuild die gespeicherten Gruppen- und Projekteinstellungen aus. Die automatische Package-Registrierung nach dem Build erfordert eine einzelne Package-`.dproj`.
 - MSBuild-Ausgabe und Exitcode werden durchgereicht: `0` bedeutet Erfolg. Eigene Aufruf-/Parameterfehler liefern `2`, Start-/Laufzeitfehler `1`; MSBuild-Fehler werden unverändert durchgereicht. Eine anschließende Registrierung kann nach erfolgreichem Build noch fehlschlagen. In PowerShell direkt nach dem Aufruf `$LASTEXITCODE` prüfen.
 
 Der Helper liest den gespeicherten Projektstand; ungespeicherte IDE-Puffer werden nicht berücksichtigt. Ohne Package-Befehl ändert er selbst weder DPROJ noch Registry. Mit `-Register`/`-Unregister` werden die gewählten Package-Einträge unter HKCU geändert; `-DryRun` zeigt nur die Vorschau. Der gestartete Build erzeugt bzw. aktualisiert die üblichen Build-Dateien. Vorher offene Delphi-IDE und ungespeicherte Änderungen prüfen; vorhandene Benutzeränderungen nicht ungefragt speichern oder verwerfen.
+
+### Build über die IDE
+
+Bei erkannter Community Edition startet `.\DelphiCompileHelper.exe -Build 13 "MeinProjekt.dproj"` die ausgewählte IDE für einen AutoBuild. Bei älteren Starter-Versionen mit fehlendem oder gesperrtem Kommandozeilencompiler wählt der Helper ebenfalls die IDE. Mit `-IDE` vor der Projektdatei lässt sich der IDE-Weg ausdrücklich wählen. `-Compile` und `-Make` verwenden AutoMake. Auch Projektgruppen sind möglich. Die IDE verwendet ihre gespeicherten Einstellungen und beendet sich nach dem Build. Der Helper gibt das Build-Log und den Exitcode aus. `-P`, `-C`, `-Clean` und zusätzliche MSBuild-Argumente sind für den MSBuild-Modus vorgesehen. Zur separaten Registrierung die erzeugte BPL an `-Register` übergeben.
 
 ## MSBuild-Umgebung synchronisieren
 

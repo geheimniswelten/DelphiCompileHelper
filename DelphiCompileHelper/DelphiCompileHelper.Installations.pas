@@ -17,16 +17,17 @@ var
   Delphis: TArray<TDelphi>;
 
 procedure Fail(&Message: string; Argument: Boolean=True); noreturn;
-function ExpandVars(Value: string): string;
-function Unquote(Value: string): string;
-function QuoteArg(Value: string): string;
-function RegText(Key, Value: string; ExistingFile: Boolean=False): string;
+function  ExpandVars(Value: string): string;
+function  Unquote(Value: string): string;
+function  QuoteArg(Value: string): string;
+function  RegText(Key, Value: string; ExistingFile: Boolean=False): string;
 procedure RegKeys(Key: string; Names: TStrings; Values: Boolean=False);
-function EnvironmentScript(const D: TDelphi): string;
+function  EnvironmentScript(const D: TDelphi): string;
 procedure LoadDelphis;
-function Newest: Integer;
-function FindDelphi(Name: string): Integer;
-function ProjectDelphi(ProjectVersion: string): Integer;
+function  DelphiEdition(const D: TDelphi): string;
+function  Newest: Integer;
+function  FindDelphi(Name: string): Integer;
+function  ProjectDelphi(ProjectVersion: string): Integer;
 
 implementation
 
@@ -138,7 +139,7 @@ begin
   for C in Value do
     if C = '\' then
       Inc(Slashes)
-    else  begin
+    else begin
       if C = '"' then
         Result := Result + StringOfChar('\', Slashes * 2 + 1) + C
       else
@@ -395,6 +396,17 @@ begin
   end;
 end;
 
+function DelphiEdition(const D: TDelphi): string;
+var
+  StandardKey: string;
+begin
+  Result := Trim(RegText(D.Key, 'Edition'));
+  if (Result = '') and (D.Profile <> '') then begin
+    StandardKey := ExtractFileDir(ExtractFileDir(D.Key)) + '\BDS\' + D.IDE;
+    Result := Trim(RegText(StandardKey, 'Edition'));
+  end;
+end;
+
 function Newest: Integer;
 begin
   Result := -1;
@@ -460,8 +472,7 @@ begin
       for var F in ProjectFormats do
         if FormatDistance(Code, F) = NearestFormat then
           Distance := Min(Distance, Abs(Delphis[i].Compiler - F.Compiler));
-      if (Distance < BestDistance) or ((Distance = BestDistance)
-          and ((Result < 0) or (Delphis[i].Compiler > Delphis[Result].Compiler))) then begin
+      if (Distance < BestDistance) or ((Distance = BestDistance) and ((Result < 0) or (Delphis[i].Compiler > Delphis[Result].Compiler))) then begin
         Result := i;
         BestDistance := Distance;
       end;
@@ -471,3 +482,4 @@ end;
 {$ENDREGION}
 
 end.
+

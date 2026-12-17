@@ -31,6 +31,7 @@ DelphiCompileHelper -SyncEnvFiles Newest
 DelphiCompileHelper -CheckDFM Hauptfenster.dfm
 DelphiCompileHelper -FormatDFM Hauptfenster.dfm
 DelphiCompileHelper -Build Newest -P Win32 -C Release Projekt.dproj /verbosity:minimal
+DelphiCompileHelper -Build 13 -P Win32 -C Release "MeineProjektgruppe.groupproj" /verbosity:minimal
 DelphiCompileHelper -Compile Project -C Release Projekt.dproj
 DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dproj /t:Rebuild
 ```
@@ -39,15 +40,28 @@ DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dpro
 
 Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet dann die gleichnamige `.dproj` im selben Verzeichnis, beispielsweise `Projekt.dpr` -> `Projekt.dproj` oder `Package.dpk` -> `Package.dproj`. Fehlt diese Datei, erscheint eine Fehlermeldung mit ExitCode 2. Das gilt fuer `-Compile`, `-Configs`, `-Platforms`/`-Platfoms` und `-ActiveConfig`.
 
-Helper-Optionen stehen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt immer die aufgeloeste `.dproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
+Helper-Optionen stehen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt die aufgeloeste `.dproj` oder die angegebene `.groupproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
 
-Fehlende `-P`/`-C` verwenden die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
+Bei Einzelprojekten verwenden fehlende `-P`/`-C` die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
+
+Bei `.groupproj` führt MSBuild `-Build`, `-Make`, `-Compile` oder `-Clean` für die Gruppe aus. Eine installierte Delphi-Version oder `Newest` angeben. Ohne `-P` und `-C` gelten die von MSBuild ausgewerteten Einstellungen der Gruppe und ihrer Projekte. Mit `-P` bzw. `-C` übergibt der Helper die Werte als globale MSBuild-Eigenschaften. Die Projektabfragen und `-Register` nach dem Build verwenden einzelne Projekte.
 
 `Project` waehlt anhand von `<ProjectVersion>` die naechstpassende installierte Delphi-Version. Zuerst werden die naechsten bekannten Projektformate bestimmt; mehrere gleich passende Compiler bleiben Kandidaten. Danach gewinnt die vorhandene Installation mit dem kleinsten Abstand ihrer CompilerVersion zu diesen Kandidaten. Bei gleichem Abstand wird die neuere Delphi-Version verwendet. Innerhalb derselben Version bleibt die normale Prioritaet von Standardprofil und Architektur erhalten.
 
 Beispiele: `20.5` passt zu Delphi 13; bei installierten Versionen 12 und 14 gewinnt deshalb die 14. `20.3` passt sowohl zu Delphi 12 als auch 13: sind beide installiert, gewinnt 13; sind nur 12 und 14 installiert, gewinnt die genau passende 12. Unbekannte Projektformate verwenden die naechste bekannte Formatzuordnung. Die Erkennung zukuenftiger Installationen funktioniert weiterhin unabhaengig davon.
 
 Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltige Werte liefern einen Aufruffehler. Die Bestandteile werden als Ganzzahlen gelesen: `20.10` liegt nach `20.9`. Die Projektdaten werden dabei ausschliesslich gelesen. `Project` funktioniert auch mit den Befehlen `-Build` und `-Clean`.
+
+## Build über die IDE
+
+Bei erkannter Delphi Community Edition verwendet der Helper für `-Build`, `-Compile` und `-Make` automatisch `bds.exe`. Er liest `Edition` für die gewählte Installation und erkennt `Community` sowie ab Delphi 10.3 die interne CE-Kennung `Starter`. Bei älteren Starter-Installationen wählt der Helper den IDE-Weg, wenn `dcc32.exe` fehlt oder beim kurzen Hilfeaufruf meldet, dass Kommandozeilen-Builds gesperrt sind. `-IDE` vor der Projektdatei wählt den IDE-Weg ausdrücklich. Der Helper startet die gewählte IDE mit `-b` für `-Build` oder `-m` für `-Compile` und `-Make`. Das funktioniert mit Einzelprojekt und Projektgruppe. Das automatisch erzeugte IDE-Log erscheint in der Konsolenausgabe. Der Helper übernimmt den Exitcode der gestarteten IDE.
+
+```bat
+DelphiCompileHelper -Build 13 "Projekt.dproj"
+DelphiCompileHelper -Build 13 -IDE "MeineProjektgruppe.groupproj"
+```
+
+Die IDE verwendet ihre gespeicherten Projekt- und Gruppeneinstellungen. `-P`, `-C`, `-Clean` und zusätzliche MSBuild-Argumente stehen im MSBuild-Modus zur Verfügung. Ein Design-Time-Package nach dem IDE-Build direkt über seinen BPL-Pfad registrieren, etwa mit `DelphiCompileHelper -Register -Versions 13 "Pfad\Package.bpl"`.
 
 ## Listen
 

@@ -7,8 +7,7 @@ uses
 
 function IDEEnvironmentDirectory(const D: TDelphi; Env: TStrings): string;
 procedure ApplyRegistryEnvironment(const D: TDelphi; Env: TStrings);
-procedure SyncIDEEnvironment(const D: TDelphi; Env: TStrings;
-  const SettingsFile, OptionsFile: string; out SettingsChanged, OptionsChanged: Boolean);
+procedure SyncIDEEnvironment(const D: TDelphi; Env: TStrings; const SettingsFile, OptionsFile: string; out SettingsChanged, OptionsChanged: Boolean);
 
 implementation
 
@@ -91,8 +90,7 @@ begin
         Registry.RootKey := HKEY_CURRENT_USER
       else
         Registry.RootKey := HKEY_LOCAL_MACHINE;
-      if Registry.OpenKeyReadOnly(Key) and Registry.ValueExists(Name) and
-        (Registry.GetDataType(Name) in [rdString, rdExpandString]) then begin
+      if Registry.OpenKeyReadOnly(Key) and Registry.ValueExists(Name) and (Registry.GetDataType(Name) in [rdString, rdExpandString]) then begin
         Value := Registry.ReadString(Name);
         Exit(True);
       end;
@@ -145,8 +143,7 @@ begin
     Stop := 0;
     if RawValue[Start] = '%' then
       Stop := PosEx('%', RawValue, NameStart)
-    else if (RawValue[Start] = '$') and (Start < Length(RawValue)) and
-      (RawValue[Start + 1] = '(') then begin
+    else if (RawValue[Start] = '$') and (Start < Length(RawValue)) and (RawValue[Start + 1] = '(') then begin
       Inc(NameStart);
       Stop := PosEx(')', RawValue, NameStart);
     end;
@@ -212,15 +209,13 @@ function PropertyName(const Name: string): string;
 begin
   Result := Name;
   for var Index := 1 to Length(Result) do
-    if not CharInSet(Result[Index], ['A'..'Z', 'a'..'z', '0'..'9', '_']) or
-      ((Index = 1) and CharInSet(Result[Index], ['0'..'9'])) then
+    if not CharInSet(Result[Index], ['A'..'Z', 'a'..'z', '0'..'9', '_']) or ((Index = 1) and CharInSet(Result[Index], ['0'..'9'])) then
       Result[Index] := '_';
 end;
 
 function IsElement(const Parent, Node: IXMLNode; const Name: string): Boolean;
 begin
-  Result := (Node.NodeType = ntElement) and (Node.NamespaceURI = Parent.NamespaceURI) and
-    SameText(Node.LocalName, Name);
+  Result := (Node.NodeType = ntElement) and (Node.NamespaceURI = Parent.NamespaceURI) and SameText(Node.LocalName, Name);
 end;
 
 function NormalizeCondition(Condition: string): string;
@@ -241,7 +236,8 @@ begin
       SameText(NormalizeCondition(VarToStr(Node.Attributes['Condition'])), Condition) then
     begin
       Result := Node;
-      if Condition = '' then Exit;
+      if Condition = '' then
+        Exit;
     end;
   end;
 end;
@@ -299,8 +295,7 @@ begin
   end;
 end;
 
-procedure SetProperty(const Group: IXMLNode; const Name, Value, Condition: string;
-  var Changed: Boolean);
+procedure SetProperty(const Group: IXMLNode; const Name, Value, Condition: string; var Changed: Boolean);
 var
   Node: IXMLNode;
   Parts: IDOMNodeList;
@@ -325,8 +320,7 @@ begin
   Changed := True;
 end;
 
-function NeededGroup(const Root: IXMLNode; const Condition: string;
-  var Group: IXMLNode): IXMLNode;
+function NeededGroup(const Root: IXMLNode; const Condition: string; var Group: IXMLNode): IXMLNode;
 begin
   if Group = nil then begin
     Group := AppendElement(Root, 'PropertyGroup', 4);
@@ -342,26 +336,27 @@ begin
 end;
 
 function HasUnconditionalProperty(const Root: IXMLNode; const Name: string): Boolean;
-var Group: IXMLNode;
+var
+  Group: IXMLNode;
 begin
   Result := False;
   for var I := 0 to Root.ChildNodes.Count - 1 do begin
     Group := Root.ChildNodes[I];
-    if IsElement(Root, Group, 'PropertyGroup') and
-        (VarToStr(Group.Attributes['Condition']) = '') then
+    if IsElement(Root, Group, 'PropertyGroup') and (VarToStr(Group.Attributes['Condition']) = '') then
       for var J := 0 to Group.ChildNodes.Count - 1 do
-        if IsElement(Group, Group.ChildNodes[J], Name) then Exit(True);
+        if IsElement(Group, Group.ChildNodes[J], Name) then
+          Exit(True);
   end;
 end;
 
-procedure SyncSettings(const D: TDelphi; Env: TStrings; var Export: TExport);
+procedure SyncSettings(const D: TDelphi; Env: TStrings; var &Export: TExport);
 var
   Root, Group, FallbackGroup: IXMLNode;
   Overrides: TStringList;
   RegistryName, Name, Value, Condition: string;
   EnvIndex: Integer;
 begin
-  Root := Export.Document.DocumentElement;
+  Root := &Export.Document.DocumentElement;
   Group := FindGroup(Root, '');
   FallbackGroup := nil;
   Overrides := TStringList.Create;
@@ -377,7 +372,7 @@ begin
       if (Value <> '') and (EnvIndex >= 0) then
         Value := Env.ValueFromIndex[EnvIndex];
       Condition := EnvironmentCondition(Name);
-      SetProperty(NeededGroup(Root, '', Group), Name, Value, Condition, Export.Changed);
+      SetProperty(NeededGroup(Root, '', Group), Name, Value, Condition, &Export.Changed);
     end;
     for Name in IDEVariables do begin
       Condition := EnvironmentCondition(Name);
@@ -403,22 +398,22 @@ begin
           Value := TPath.Combine(TPath.GetDocumentsPath, 'Embarcadero\Studio\SDKs');
       end;
       if Value <> '' then
-        SetProperty(NeededGroup(Root, '', FallbackGroup), Name, Value, Condition, Export.Changed);
+        SetProperty(NeededGroup(Root, '', FallbackGroup), Name, Value, Condition, &Export.Changed);
     end;
   finally
     Overrides.Free;
   end;
 end;
 
-procedure SyncOptions(const D: TDelphi; var Export: TExport);
+procedure SyncOptions(const D: TDelphi; var &Export: TExport);
 var
   Root, Group: IXMLNode;
   Platforms: TStringList;
-  Platform, Key, SDKKey, Condition, Value: string;
+  &Platform, Key, SDKKey, Condition, Value: string;
 begin
   if D.Key = '' then
     Exit;
-  Root := Export.Document.DocumentElement;
+  Root := &Export.Document.DocumentElement;
   Platforms := TStringList.Create;
   try
     RegKeys(D.Key + '\Library', Platforms);
@@ -427,20 +422,19 @@ begin
       if (RegistryPlatform = '') or (PropertyName(RegistryPlatform) <> RegistryPlatform) then
         Continue;
       if SameText(RegistryPlatform, 'Android32') then
-        Platform := 'Android'
+        &Platform := 'Android'
       else
-        Platform := RegistryPlatform;
+        &Platform := RegistryPlatform;
       Key := D.Key + '\Library\' + RegistryPlatform;
-      Condition := '''$(Platform)''==''' + Platform + '''';
+      Condition := '''$(Platform)''==''' + &Platform + '''';
       Group := FindGroup(Root, Condition);
       if Group = nil then
-        Group := FindGroup(Root, '''' + Platform + '''==''$(Platform)''');
+        Group := FindGroup(Root, '''' + &Platform + '''==''$(Platform)''');
       for var Index := Low(LibraryValues) to High(LibraryValues) do
         if ReadRegistryString(Key, LibraryValues[Index], Value) then
-          SetProperty(NeededGroup(Root, Condition, Group), LibraryProperties[Index],
-            Value, '', Export.Changed);
-      if ReadRegistryString(SDKKey, 'Default_' + Platform, Value) then
-        SetProperty(NeededGroup(Root, Condition, Group), 'DefaultPlatformSDK', Value, '', Export.Changed);
+          SetProperty(NeededGroup(Root, Condition, Group), LibraryProperties[Index], Value, '', &Export.Changed);
+      if ReadRegistryString(SDKKey, 'Default_' + &Platform, Value) then
+        SetProperty(NeededGroup(Root, Condition, Group), 'DefaultPlatformSDK', Value, '', &Export.Changed);
     end;
   finally
     Platforms.Free;
@@ -471,31 +465,31 @@ begin
   Result := (Data.Size >= 3) and (Bytes[0] = $EF) and (Bytes[1] = $BB) and (Bytes[2] = $BF);
 end;
 
-procedure LoadExport(const FileName: string; Options: Boolean; out Export: TExport);
+procedure LoadExport(const FileName: string; Options: Boolean; out &Export: TExport);
 var
   Data: TMemoryStream;
   Personality, Extension, XML: string;
   Root: IXMLNode;
 begin
-  Export := Default(TExport);
-  Export.FileName := TPath.GetFullPath(FileName);
-  Export.Document := TXMLDocument.Create(nil);
-  Export.Document.ParseOptions := [poPreserveWhiteSpace];
+  &Export := Default(TExport);
+  &Export.FileName := TPath.GetFullPath(FileName);
+  &Export.Document := TXMLDocument.Create(nil);
+  &Export.Document.ParseOptions := [poPreserveWhiteSpace];
 
-  if ExportExists(Export.FileName) then begin
+  if ExportExists(&Export.FileName) then begin
     Data := TMemoryStream.Create;
     try
-      Data.LoadFromFile(Export.FileName);
-      Export.UTF8BOM := HasUTF8BOM(Data);
-      Export.OriginalHash := THashSHA2.GetHashString(Data);
+      Data.LoadFromFile(&Export.FileName);
+      &Export.UTF8BOM := HasUTF8BOM(Data);
+      &Export.OriginalHash := THashSHA2.GetHashString(Data);
       Data.Position := 0;
       try
-        Export.Document.LoadFromStream(Data);
+        &Export.Document.LoadFromStream(Data);
       except
         on E: EXMLDocError do
-          Fail('Invalid XML in Delphi environment file: ' + Export.FileName, False);
+          Fail('Invalid XML in Delphi environment file: ' + &Export.FileName, False);
         on E: EDOMParseError do
-          Fail('Invalid XML in Delphi environment file: ' + Export.FileName, False);
+          Fail('Invalid XML in Delphi environment file: ' + &Export.FileName, False);
       end;
     finally
       Data.Free;
@@ -513,9 +507,9 @@ begin
       '        <ProjectFileVersion>12</ProjectFileVersion>' + sLineBreak +
       '    </ProjectExtensions>' + sLineBreak +
       '</Project>';
-    Export.Document.LoadFromXML(XML);
-    Export.Changed := True;
-    Export.UTF8BOM := True;
+    &Export.Document.LoadFromXML(XML);
+    &Export.Changed := True;
+    &Export.UTF8BOM := True;
   end;
 
   Root := Export.Document.DocumentElement;
@@ -524,7 +518,7 @@ begin
     Fail('Expected an MSBuild Project in Delphi environment file: ' + Export.FileName, False);
 end;
 
-procedure StageExport(var Export: TExport);
+procedure StageExport(var &Export: TExport);
 const
   UTF8BOM: array[0..2] of Byte = ($EF, $BB, $BF);
 var
@@ -533,20 +527,20 @@ var
   Data: TFileStream;
   XML: TMemoryStream;
 begin
-  if not Export.Changed then
+  if not &Export.Changed then
     Exit;
-  Directory := ExtractFileDir(Export.FileName);
+  Directory := ExtractFileDir(&Export.FileName);
   if not ForceDirectories(Directory) then
     Fail('Cannot create Delphi environment directory: ' + Directory, False);
   if GetTempFileName(PChar(Directory), 'dch', 0, TempName) = 0 then
     RaiseLastOSError;
-  Export.TempFile := TempName;
-  Data := TFileStream.Create(Export.TempFile, fmOpenWrite or fmShareExclusive);
+  &Export.TempFile := TempName;
+  Data := TFileStream.Create(&Export.TempFile, fmOpenWrite or fmShareExclusive);
   XML := nil;
   try
     XML := TMemoryStream.Create;
-    Export.Document.SaveToStream(XML);
-    if Export.UTF8BOM and not HasUTF8BOM(XML) then
+    &Export.Document.SaveToStream(XML);
+    if &Export.UTF8BOM and not HasUTF8BOM(XML) then
       Data.WriteBuffer(UTF8BOM, SizeOf(UTF8BOM));
     XML.Position := 0;
     Data.CopyFrom(XML, XML.Size);
@@ -558,41 +552,38 @@ begin
   end;
 end;
 
-procedure VerifyOriginal(const Export: TExport);
+procedure VerifyOriginal(const &Export: TExport);
 var
   Hash: string;
 begin
-  if not Export.Changed then
+  if not &Export.Changed then
     Exit;
   Hash := '';
-  if ExportExists(Export.FileName) then
-    Hash := THashSHA2.GetHashStringFromFile(Export.FileName);
-  if Hash <> Export.OriginalHash then
-    Fail('Delphi environment file changed during synchronization: ' + Export.FileName, False);
+  if ExportExists(&Export.FileName) then
+    Hash := THashSHA2.GetHashStringFromFile(&Export.FileName);
+  if Hash <> &Export.OriginalHash then
+    Fail('Delphi environment file changed during synchronization: ' + &Export.FileName, False);
 end;
 
-procedure SaveExport(var Export: TExport);
+procedure SaveExport(var &Export: TExport);
 var
   Backup: string;
   Saved: Boolean;
 begin
-  if not Export.Changed then
+  if not &Export.Changed then
     Exit;
-  VerifyOriginal(Export);
-  if Export.OriginalHash = '' then
-    Saved := MoveFileEx(PChar(Export.TempFile), PChar(Export.FileName), MOVEFILE_WRITE_THROUGH)
-  else begin
-    Backup := Export.FileName + BackupSuffix;
-    Saved := ReplaceFile(PChar(Export.FileName), PChar(Export.TempFile), PChar(Backup), 0, nil, nil);
-  end;
+  VerifyOriginal(&Export);
+  if &Export.OriginalHash <> '' then begin
+    Backup := &Export.FileName + BackupSuffix;
+    Saved := ReplaceFile(PChar(&Export.FileName), PChar(&Export.TempFile), PChar(Backup), 0, nil, nil);
+  end else
+    Saved := MoveFileEx(PChar(&Export.TempFile), PChar(&Export.FileName), MOVEFILE_WRITE_THROUGH);
   if not Saved then
-    Fail('Cannot save Delphi environment file ' + Export.FileName + ': ' +
-      SysErrorMessage(GetLastError), False);
-  Export.TempFile := '';
+    Fail('Cannot save Delphi environment file ' + &Export.FileName + ': ' + SysErrorMessage(GetLastError), False);
+  &Export.TempFile := '';
 end;
 
-procedure SyncIDEEnvironment(const D: TDelphi; Env: TStrings;
-  const SettingsFile, OptionsFile: string; out SettingsChanged, OptionsChanged: Boolean);
+procedure SyncIDEEnvironment(const D: TDelphi; Env: TStrings; const SettingsFile, OptionsFile: string; out SettingsChanged, OptionsChanged: Boolean);
 var
   Settings, Options: TExport;
   ComStatus: HRESULT;
@@ -613,9 +604,10 @@ begin
     if OptionsFile <> '' then
       LoadExport(OptionsFile, True, Options);
     if (SettingsFile <> '') and (OptionsFile <> '') then
-      if SameFileName(Settings.FileName, Options.FileName) or
-        SameFileName(Settings.FileName + BackupSuffix, Options.FileName) or
-        SameFileName(Settings.FileName, Options.FileName + BackupSuffix) then
+      if SameFileName(Settings.FileName, Options.FileName)
+        or SameFileName(Settings.FileName + BackupSuffix, Options.FileName)
+        or SameFileName(Settings.FileName, Options.FileName + BackupSuffix)
+      then
         Fail('The Delphi environment files and their backups must use distinct paths.', False);
     if SettingsFile <> '' then
       SyncSettings(D, Env, Settings);
@@ -642,3 +634,4 @@ begin
 end;
 
 end.
+

@@ -34,12 +34,21 @@ $LASTEXITCODE
 
 - `Project` wählt anhand der gespeicherten `ProjectVersion` die nächstpassende installierte Delphi-Version. `Newest` wählt die neueste installierte Version. Für eine feste Auswahl einen Namen aus `-List` verwenden, etwa `13.x`.
 - `-P`/`-Platform` bestimmt die Zielplattform, `-C`/`-Config` die Build-Konfiguration. Ohne diese Angaben gelten die gespeicherten DPROJ-Vorgaben. Verfügbare Werte vorher mit `-Platforms` und `-Configs` abfragen.
-- Helper-Optionen stehen **vor** der Projektdatei. Alle Argumente **danach** gehen unverändert an MSBuild. Damit lassen sich Werte für einen Testbuild gezielt per `/p:` überschreiben, etwa für einen separaten Ausgabeordner. Für einen vollständigen Build `-Build` verwenden. Pfade mit Leerzeichen in Anführungszeichen setzen.
-- Statt `.dproj` sind auch `.dpr` und `.dpk` möglich, sofern daneben die gleichnamige `.dproj` liegt.
+- Helper-Optionen stehen **vor** der Projektdatei. Bei einem MSBuild-Build gehen alle Argumente **danach** unverändert an MSBuild. Damit lassen sich Werte für einen Testbuild gezielt per `/p:` überschreiben, etwa für einen separaten Ausgabeordner. Für einen vollständigen Build `-Build` verwenden. Pfade mit Leerzeichen in Anführungszeichen setzen.
+- Bei `.dpr` oder `.dpk` hat die gleichnamige `.dproj` Vorrang. Fehlt sie, verwendet der Helper für Win32 oder Win64 direkt DCC.
 - Für `.groupproj` eine installierte Delphi-Version oder `Newest` angeben. Ohne `-P` und `-C` wertet MSBuild die gespeicherten Gruppen- und Projekteinstellungen aus. Die automatische Package-Registrierung nach dem Build erfordert eine einzelne Package-`.dproj`.
 - MSBuild-Ausgabe und Exitcode werden durchgereicht: `0` bedeutet Erfolg. Eigene Aufruf-/Parameterfehler liefern `2`, Start-/Laufzeitfehler `1`; MSBuild-Fehler werden unverändert durchgereicht. Eine anschließende Registrierung kann nach erfolgreichem Build noch fehlschlagen. In PowerShell direkt nach dem Aufruf `$LASTEXITCODE` prüfen.
 
 Der Helper liest den gespeicherten Projektstand; ungespeicherte IDE-Puffer werden nicht berücksichtigt. Ohne Package-Befehl ändert er selbst weder DPROJ noch Registry. Mit `-Register`/`-Unregister` werden die gewählten Package-Einträge unter HKCU geändert; `-DryRun` zeigt nur die Vorschau. Der gestartete Build erzeugt bzw. aktualisiert die üblichen Build-Dateien. Vorher offene Delphi-IDE und ungespeicherte Änderungen prüfen; vorhandene Benutzeränderungen nicht ungefragt speichern oder verwerfen.
+
+### Direktbuild für Windows
+
+```powershell
+.\DelphiCompileHelper.exe -Build 13 "Werkzeug.dpr"
+.\DelphiCompileHelper.exe -Build 13 -P Win64 -C Debug "DesignPackage.dpk" "-LE.\Packages"
+```
+
+Ohne `-P` und `-C` gelten Win32 und Release. DCUs werden nach Plattform und Konfiguration getrennt, z. B. in `Build\Win32_Release` oder `Build\Win64_Debug`. EXE, DLL und BPL liegen in `Build\Win32` oder `Build\Win64`. DCPs liegen standardmäßig neben der BPL. Nach dem Quellnamen können die nativen Ausgabeoptionen `-E`, `-LE`, `-LN` und `-NU` folgen. Der Helper lädt die IDE-Umgebung und übergibt die Optionen in einer temporären CFG-Datei. Ob mit MSBuild oder direkt gebaut wird, entscheidet der Helper anhand der gleichnamigen `.dproj`.
 
 ### Build über die IDE
 

@@ -569,6 +569,7 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="DelphiCompileHelper.DFM.pas"/>
+        <DCCReference Include="DelphiCompileHelper.DirectOptions.pas"/>
         <DCCReference Include="DelphiCompileHelper.Environment.pas"/>
         <DCCReference Include="DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="DelphiCompileHelper.Packages.pas"/>

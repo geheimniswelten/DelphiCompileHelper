@@ -7,6 +7,9 @@ uses
 
 function IDEEnvironmentDirectory(const D: TDelphi; Env: TStrings): string;
 procedure ApplyRegistryEnvironment(const D: TDelphi; Env: TStrings);
+procedure ReadIDELibraryOptions(const D: TDelphi; const Platform: string; Values: TStrings);
+function ExpandIDEValue(const Value: string; Env: TStrings): string;
+procedure SetIDEBuildDirectories(const D: TDelphi; Env: TStrings);
 procedure SyncIDEEnvironment(const D: TDelphi; Env: TStrings; const SettingsFile, OptionsFile: string; out SettingsChanged, OptionsChanged: Boolean);
 
 implementation
@@ -111,6 +114,24 @@ begin
     Env[Index] := Name + '=' + Value;
 end;
 
+procedure ReadIDELibraryOptions(const D: TDelphi; const Platform: string; Values: TStrings);
+var
+  LibraryKey, PlatformKey, Value: string;
+  Found: Boolean;
+begin
+  if D.Key = '' then
+    Exit;
+  LibraryKey := D.Key + '\Library';
+  PlatformKey := LibraryKey + '\' + Platform;
+  for var Index := Low(LibraryValues) to High(LibraryValues) do begin
+    Found := ReadRegistryString(PlatformKey, LibraryValues[Index], Value);
+    if not Found and SameText(Platform, 'Win32') then
+      Found := ReadRegistryString(LibraryKey, LibraryValues[Index], Value);
+    if Found then
+      StoreEnvironmentValue(Values, LibraryProperties[Index], Value);
+  end;
+end;
+
 procedure ReadRegistryEnvironment(const D: TDelphi; Values: TStrings);
 var
   Key, Value: string;
@@ -165,6 +186,19 @@ begin
   end;
 end;
 
+function ExpandIDEValue(const Value: string; Env: TStrings): string;
+var
+  Expanded: string;
+begin
+  Result := Value;
+  for var Pass := 1 to 8 do begin
+    Expanded := ExpandRegistryValue(Result, '', Env, Env);
+    if Expanded = Result then
+      Break;
+    Result := Expanded;
+  end;
+end;
+
 procedure ApplyRegistryEnvironment(const D: TDelphi; Env: TStrings);
 var
   Overrides, Initial, Previous: TStringList;
@@ -203,6 +237,27 @@ begin
     Initial.Free;
     Overrides.Free;
   end;
+end;
+
+function DefaultIDEBuildDirectory(const D: TDelphi; const Name: string): string;
+begin
+  Result := '';
+  if (Name = 'BDSLIB') and (D.Root <> '') then
+    Result := TPath.Combine(D.Root, 'lib')
+  else if Name = 'BDSUSERDIR' then
+    Result := TPath.Combine(TPath.GetDocumentsPath, 'Embarcadero\Studio\' + D.IDE);
+end;
+
+procedure SetIDEBuildDirectories(const D: TDelphi; Env: TStrings);
+var
+  Value: string;
+begin
+  for var Name in ['BDSLIB', 'BDSUSERDIR'] do
+    if Env.IndexOfName(Name) < 0 then begin
+      Value := DefaultIDEBuildDirectory(D, Name);
+      if Value <> '' then
+        StoreEnvironmentValue(Env, Name, Value);
+    end;
 end;
 
 function PropertyName(const Name: string): string;
@@ -386,16 +441,14 @@ begin
           Value := D.IDE
         else if (Name = 'BDS') and (D.Root <> '') then
           Value := ExcludeTrailingPathDelimiter(D.Root)
-        else if (Name = 'BDSLIB') and (D.Root <> '') then
-          Value := TPath.Combine(D.Root, 'lib')
         else if (Name = 'BDSINCLUDE') and (D.Root <> '') then
           Value := TPath.Combine(D.Root, 'include')
         else if (Name = 'BDSBIN') and (D.App <> '') then
           Value := ExtractFileDir(D.App)
-        else if Name = 'BDSUSERDIR' then
-          Value := TPath.Combine(TPath.GetDocumentsPath, 'Embarcadero\Studio\' + D.IDE)
         else if Name = 'BDSPLATFORMSDKSDIR' then
-          Value := TPath.Combine(TPath.GetDocumentsPath, 'Embarcadero\Studio\SDKs');
+          Value := TPath.Combine(TPath.GetDocumentsPath, 'Embarcadero\Studio\SDKs')
+        else
+          Value := DefaultIDEBuildDirectory(D, Name);
       end;
       if Value <> '' then
         SetProperty(NeededGroup(Root, '', FallbackGroup), Name, Value, Condition, &Export.Changed);

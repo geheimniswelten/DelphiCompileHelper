@@ -38,9 +38,9 @@ DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dpro
 
 `-Platfoms` wird wie gewuenscht als Alias fuer `-Platforms` akzeptiert. Befehle und Optionsnamen sind nicht von Gross-/Kleinschreibung abhaengig. Werte nach `-Compile`, `-Platform`/`-P` und `-Config`/`-C` koennen mit Leerzeichen, `=` oder `:` getrennt werden, auch mit Leerzeichen um das Trennzeichen.
 
-Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet dann die gleichnamige `.dproj` im selben Verzeichnis, beispielsweise `Projekt.dpr` -> `Projekt.dproj` oder `Package.dpk` -> `Package.dproj`. Fehlt diese Datei, erscheint eine Fehlermeldung mit ExitCode 2. Das gilt fuer `-Compile`, `-Configs`, `-Platforms`/`-Platfoms` und `-ActiveConfig`.
+Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet dann die gleichnamige `.dproj` im selben Verzeichnis, beispielsweise `Projekt.dpr` -> `Projekt.dproj` oder `Package.dpk` -> `Package.dproj`. Fehlt diese Datei, verwenden `-Build`, `-Compile` und `-Make` für Win32 oder Win64 den direkten Compiler. Projektabfragen und `-Clean` benötigen die `.dproj`.
 
-Helper-Optionen stehen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt die aufgeloeste `.dproj` oder die angegebene `.groupproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
+Bei MSBuild stehen die Helper-Optionen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt die aufgeloeste `.dproj` oder die angegebene `.groupproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
 
 Bei Einzelprojekten verwenden fehlende `-P`/`-C` die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
 
@@ -51,6 +51,22 @@ Bei `.groupproj` führt MSBuild `-Build`, `-Make`, `-Compile` oder `-Clean` für
 Beispiele: `20.5` passt zu Delphi 13; bei installierten Versionen 12 und 14 gewinnt deshalb die 14. `20.3` passt sowohl zu Delphi 12 als auch 13: sind beide installiert, gewinnt 13; sind nur 12 und 14 installiert, gewinnt die genau passende 12. Unbekannte Projektformate verwenden die naechste bekannte Formatzuordnung. Die Erkennung zukuenftiger Installationen funktioniert weiterhin unabhaengig davon.
 
 Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltige Werte liefern einen Aufruffehler. Die Bestandteile werden als Ganzzahlen gelesen: `20.10` liegt nach `20.9`. Die Projektdaten werden dabei ausschliesslich gelesen. `Project` funktioniert auch mit den Befehlen `-Build` und `-Clean`.
+
+## Direktbuild aus `.dpr` oder `.dpk`
+
+Fehlt die gleichnamige `.dproj`, kann der Helper Windows-Quellprojekte mit `dcc32.exe` oder `dcc64.exe` bauen. Standard sind Win32 und Release. Mit `-C Debug` werden Debug-Compileroptionen gesetzt. Eine installierte Delphi-Version oder `Newest` wählen. Android, iOS und weitere Zielplattformen benötigen eine `.dproj`.
+
+```bat
+DelphiCompileHelper -Build 13 "Werkzeug.dpr"
+DelphiCompileHelper -Build 13 -P Win64 -C Debug "Bibliothek.dpr" "-E.\Ausgabe"
+DelphiCompileHelper -Compile 13 "DesignPackage.dpk" "-LE.\Packages" "-LN.\Dcp"
+```
+
+Der Helper lädt die `rsvars`-Umgebung, die Variablen und die Bibliothekspfade des gewählten IDE-Profils. Die Compileroptionen stehen in einer temporären CFG-Datei. Eine bereits vorhandene Projekt-CFG bleibt erhalten. Der Quellordner ist das Arbeitsverzeichnis des Compilers.
+
+DCUs werden nach Plattform und Konfiguration getrennt, etwa in `Build\Win32_Release` oder `Build\Win64_Debug`. EXE, DLL und BPL liegen standardmäßig in `Build\Win32` oder `Build\Win64`. DCPs liegen standardmäßig neben der BPL. Nach dem Quellnamen können DCC-Optionen folgen. Ausgabepfade lassen sich mit `-E` (EXE/DLL), `-LE` (BPL), `-LN` (DCP) und `-NU` (DCU) oder mit den entsprechenden `/p:DCC_ExeOutput`, `/p:DCC_BplOutput`, `/p:DCC_DcpOutput` und `/p:DCC_DcuOutput` setzen.
+
+Ein direkter `.dpk`-Build unterstützt `-Register` vor dem Quellnamen. Die Registrierung erfolgt nach erfolgreichem Build anhand der erzeugten Design-Time-BPL im BPL-Ausgabeverzeichnis. Installationen mit gesperrtem Kommandozeilencompiler verwenden den IDE-Weg mit `.dproj`.
 
 ## Build über die IDE
 

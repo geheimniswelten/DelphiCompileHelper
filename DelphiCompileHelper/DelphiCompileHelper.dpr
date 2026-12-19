@@ -20,7 +20,8 @@ uses
   DelphiCompileHelper.Environment in 'DelphiCompileHelper.Environment.pas',
   DelphiCompileHelper.Installations in 'DelphiCompileHelper.Installations.pas',
   DelphiCompileHelper.Packages in 'DelphiCompileHelper.Packages.pas',
-  DelphiCompileHelper.Version in 'DelphiCompileHelper.Version.pas';
+  DelphiCompileHelper.Version in 'DelphiCompileHelper.Version.pas',
+  DelphiCompileHelper.VersionFiles in 'DelphiCompileHelper.VersionFiles.pas';
 
 type
   TWideArgs = array[0..32767] of PWideChar;
@@ -510,7 +511,8 @@ begin
   end;
 end;
 
-function CompileSource(const D: TDelphi; const SourceFile, Mode, Platform, Config: string; Extra: TStrings; out BplOutput: string): DWORD;
+function CompileSource(const D: TDelphi; const SourceFile, Mode, Platform, Config: string;
+  Extra: TStrings; KeepCFG: Boolean; out BplOutput: string): DWORD;
 var
   Env, NativeArgs, Properties, Options: TStringList;
   CompilerName, Compiler, Payload, CfgFile, Parameters, Block: string;
@@ -548,13 +550,16 @@ begin
         Options.SaveToFile(CfgFile, TEncoding.UTF8)
       else
         Options.SaveToFile(CfgFile, TEncoding.Default);
+      if KeepCFG then
+        WriteLn('@> Keeping DCC config: ', CfgFile);
       Parameters := QuoteArg('@' + CfgFile) + ' ' + QuoteArg(SourceFile);
       Block := EnvironmentBlock(Env);
       WriteLn('@> ', Compiler, ' ', Parameters);
       Flush(Output);
       Result := RunProcess(Compiler, Parameters, ExtractFileDir(SourceFile), PChar(Block), GetStdHandle(STD_OUTPUT_HANDLE), False);
     finally
-      System.SysUtils.DeleteFile(CfgFile);
+      if not KeepCFG then
+        System.SysUtils.DeleteFile(CfgFile);
     end;
   finally
     Options.Free;
@@ -859,7 +864,16 @@ procedure Help;
 begin
   WriteLn('DelphiCompileHelper ', HelperVersion);
   WriteLn;
-  WriteLn('Helper version:   -Version (when used alone)');
+  WriteLn('Helper version:  -Version (when used alone)');
+  WriteLn('File versions:   -GetVersion <file> [selection]');
+  WriteLn('                 -SetVersion <version> [product version] <file> [selection]');
+  WriteLn('                 -SetVersion -Date <file> [selection] (yyyy.mm.dd.build)');
+  WriteLn('                 -IncVersion [mask [product mask]] <file> [selection] (default mask 0.1.0.0)');
+  WriteLn('                 Select -File, -Product or -Both. -File and -Product can be combined.');
+  WriteLn('                 Aliases: -FileVersion, -ProductVersion. Two values select file, then product.');
+  WriteLn('                 Date templates accept build (b) or count (c) as the last component.');
+  WriteLn('                 Read EXE/DLL/BPL, RC, RES/DRES, DPROJ and project sources.');
+  WriteLn('                 Edit project sources/resources. If both versions match, edit both by default.');
   WriteLn('DelphiVersions:  -List | -DetailList | -FullList');
   WriteLn('ProjectInfos:    -Configs | -Platforms | -ActiveConfig <projekt.dproj>');
   WriteLn('BuildProject:    -Compile <DelphiVersion>|Newest|Project [-Platform|-P <Platform>] [-Config|-C <Config>] <project.dproj|group.groupproj> [...]');
@@ -870,6 +884,7 @@ begin
   WriteLn('A matching .dproj takes precedence over .dpr/.dpk files in the same directory.');
   WriteLn('Direct .dpr/.dpk builds use DCC for Win32/Win64, defaulting to Win32 and Release.');
   WriteLn('Use an installed Delphi version or Newest for direct builds.');
+  WriteLn('Use -KeepCFG before the project to keep the generated DCC configuration file.');
   WriteLn('Direct outputs default to Build\<Platform>_<Config> for DCUs and Build\<Platform> for binaries.');
   WriteLn('Example: -Build 13 -P Win64 -C Debug "MyProject.dpr" "-E.\Other Output"');
   WriteLn('Groups use an explicit Delphi version or Newest. -P/-C override defaults for the group build.');
@@ -978,7 +993,7 @@ var
   Mode, Option, Value, Version, &Platform, Config, ProjectFile, ActiveConfig, ActivePlatform, ProjectVersion: string;
   Versions, Profiles, DFMEncoding, BplOutput: string;
   i, Separator, Index, Override: Integer;
-  AfterRegister, DryRun, EnvironmentSwitch, BuildMode, GroupProject, IDEBuild, DirectSource: Boolean;
+  AfterRegister, DryRun, EnvironmentSwitch, BuildMode, GroupProject, IDEBuild, DirectSource, KeepCFG: Boolean;
   BuildDelphi: TDelphi;
   Targets: TPackageTargets;
 begin
@@ -996,6 +1011,10 @@ begin
       WriteLn(HelperVersion);
       Exit;
     end;
+    if (Args.Count > 0) and MatchText(Args[0], ['-GetVersion', '-SetVersion', '-IncVersion']) then begin
+      ProcessVersionCommand(Args);
+      Exit;
+    end;
     if (Args.Count = 0) or ((Args.Count = 1) and ((Args.IndexOf('-?') >= 0) or (Args.IndexOf('-help') >= 0))) then begin
       Help;
       Exit;
@@ -1005,6 +1024,7 @@ begin
     DryRun := False;
     EnvironmentSwitch := False;
     IDEBuild := False;
+    KeepCFG := False;
     SyncEnvironmentFiles := True;
     i := 0;
     while i < Args.Count do begin
@@ -1068,6 +1088,10 @@ begin
           if Value <> '' then
             Fail('-IDE has no value.');
           IDEBuild := True;
+        end else if Option = 'keepcfg' then begin
+          if Value <> '' then
+            Fail('-KeepCFG has no value.');
+          KeepCFG := True;
         end else if Option = 'nosyncenvfiles' then begin
           if Value <> '' then
             Fail('-NoSyncEnvFiles has no value.');
@@ -1102,6 +1126,8 @@ begin
       Fail('-IDE requires -Build, -Compile, or -Make.');
     if EnvironmentSwitch and not BuildMode then
       Fail('-NoSyncEnvFiles and boolean -SyncEnvFiles values require a compilation command.');
+    if KeepCFG and not BuildMode then
+      Fail('-KeepCFG requires a compilation command.');
     if (DFMEncoding <> '') and not MatchStr(Mode, ['checkdfm', 'formatdfm']) then
       Fail('-Encoding requires -CheckDFM or -FormatDFM.');
     if MatchStr(Mode, ['register', 'isregistered', 'unregister']) then begin
@@ -1262,7 +1288,7 @@ begin
     if DirectSource then begin
       if EnvironmentSwitch and SyncEnvironmentFiles then
         Fail('-SyncEnvFiles=true requires an MSBuild build.');
-      Result := CompileSource(BuildDelphi, ProjectFile, Mode, &Platform, Config, Extra, BplOutput);
+      Result := CompileSource(BuildDelphi, ProjectFile, Mode, &Platform, Config, Extra, KeepCFG, BplOutput);
     end else
       Result := Compile(BuildDelphi, ProjectFile, Mode, &Platform, Config, Extra);
     if AfterRegister and (Result = 0) then begin

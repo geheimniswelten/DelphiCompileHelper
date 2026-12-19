@@ -19,8 +19,33 @@ Die Release-EXEs beider Projekte liegen nach dem Build (Release/Win32) neben die
 .\DelphiRegisterHelper.exe -Version
 ```
 
-Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Der Compile-Helper schreibt die Nummer in die Konsole, der Register-Helper zeigt sie in einem Dialog. Mit einem Wert wie `-Version 13` ist der Schalter weiterhin ein Alias für den IDE-Filter `-Versions 13`.
+Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Beide schreiben bei einem alleinstehenden `-Version` eine Zeile auf STDOUT. Der Register-Helper nutzt einen bereits verfügbaren Ausgabestream, etwa eine Pipe oder Datei. Andernfalls versucht er, sich mit der Konsole des aufrufenden Prozesses zu verbinden. Bei einem Startfehler gibt der Register-Helper die Meldung über STDERR aus, sofern ein Ausgabestream oder eine Konsole verfügbar ist. Ungültige Aufrufparameter liefern Exitcode 2. Mit einem Wert wie `-Version 13` ist der Schalter weiterhin ein Alias für den IDE-Filter `-Versions 13`.
 
+## Datei- und Produktversionen
+
+```powershell
+.\DelphiCompileHelper.exe -GetVersion "App.exe" -File
+.\DelphiCompileHelper.exe -GetVersion "App.dproj" -Product
+.\DelphiCompileHelper.exe -GetVersion "App.dproj" -File -Product
+.\DelphiCompileHelper.exe -SetVersion 2026.12.19.1 "App.rc" -Both
+.\DelphiCompileHelper.exe -SetVersion 2026.12.19.1 2.4.0.0 "App.rc"
+.\DelphiCompileHelper.exe -SetVersion -Date "App.dproj"
+.\DelphiCompileHelper.exe -SetVersion y.m.d.c "App.rc"
+.\DelphiCompileHelper.exe -IncVersion "App.dproj"
+.\DelphiCompileHelper.exe -IncVersion 0.1.0.1 0.0.0.1 "App.res"
+```
+
+`-GetVersion` liest die Windows-Versionsinformation aus EXE, DLL, BPL, RC, RES und DRES. Bei einer DPROJ verwendet der Helper die aktive Windows-Versionsinfo für die gespeicherte Plattform und Konfiguration. Ist sie deaktiviert, wird die Versionsressource des Projekts gesucht. Auch DPR und DPK können als Einstieg in die Projektsuche dienen. `ProductVersion` ist die Windows-Produktversion. `ProjectVersion` in der DPROJ bezeichnet das Delphi-Projektformat.
+
+`-SetVersion` setzt die Versionsnummer in der aktiven Projektoption oder in der angegebenen Versionsressource. `-IncVersion` addiert die vier Komponenten der Maske einzeln. Ohne Maske gilt `0.1.0.0`. Bei `0.1.0.1` steigen Minor und Build um eins. Jede Komponente muss im Bereich von 0 bis 65535 bleiben. Fertige EXE-, DLL- und BPL-Dateien dienen bei diesen Befehlen nur als Lesequelle.
+
+Mit `-File`, `-Product` oder `-Both` lässt sich die Auswahl festlegen. `-File -Product` entspricht `-Both`. Auch `-FileVersion` und `-ProductVersion` sind gültig. Beim Lesen ist FileVersion der Standard. Bei Auswahl beider Felder werden die Werte als `FileVersion=...` und `ProductVersion=...` ausgegeben.
+
+`-SetVersion` akzeptiert auch Datumsvorlagen wie `yyyy.mm.dd.build` und `y.m.d.b`. `-Date` steht für `yyyy.mm.dd.build`. Die Vorlagen verwenden die lokale Uhrzeit beim Aufruf. Es gelten `yyyy` und `y` für das volle Jahr, `yy` für das zweistellige Jahr sowie `m`, `d`, `h`, `n`, `s` und `z` für Monat, Tag, Stunde, Minute, Sekunde und Millisekunde. `mm`, `dd`, `hh`, `nn`, `ss` und `zzz` sind gleichwertige Schreibweisen. Jede Komponente kann auch eine feste Zahl sein.
+
+Als vierte Komponente erhöht `build` beziehungsweise `b` den bisherigen vierten Wert um eins. `count` beziehungsweise `c` erhöht ihn bei gleichen ersten drei Komponenten und beginnt bei `0`, sobald sich diese ändern.
+
+Bei `-SetVersion` und `-IncVersion` setzen zwei Werte vor dem Pfad die Reihenfolge fest. Der erste Wert gilt für FileVersion, der zweite für ProductVersion. Bei einem Wert oder der Standardmaske gilt die gewählte Feldauswahl. Ohne Feldauswahl werden beide Felder geändert, wenn ihre bisherigen Werte numerisch gleich sind. Bei verschiedenen Werten ändert sich FileVersion. Bei mehreren passenden Ressourcen den gewünschten Pfad ausdrücklich angeben. RC-Versionen müssen als Literale vorliegen. DRES wird im Windows-RES-Format unterstützt. DPROJ-Versionen werden aus lokalen Projekteigenschaften ermittelt. Importierte MSBuild-Dateien werden dabei nicht ausgewertet.
 
 ## DelphiCompileHelper verwenden
 
@@ -58,7 +83,7 @@ Der Helper liest den gespeicherten Projektstand; ungespeicherte IDE-Puffer werde
 .\DelphiCompileHelper.exe -Build 13 -P Win64 -C Debug "DesignPackage.dpk" "-LE.\Packages"
 ```
 
-Ohne `-P` und `-C` gelten Win32 und Release. DCUs werden nach Plattform und Konfiguration getrennt, z. B. in `Build\Win32_Release` oder `Build\Win64_Debug`. EXE, DLL und BPL liegen in `Build\Win32` oder `Build\Win64`. DCPs liegen standardmäßig neben der BPL. Nach dem Quellnamen können die nativen Ausgabeoptionen `-E`, `-LE`, `-LN` und `-NU` folgen. Der Helper lädt die IDE-Umgebung und übergibt die Optionen in einer temporären CFG-Datei. Ob mit MSBuild oder direkt gebaut wird, entscheidet der Helper anhand der gleichnamigen `.dproj`.
+Ohne `-P` und `-C` gelten Win32 und Release. DCUs werden nach Plattform und Konfiguration getrennt, z. B. in `Build\Win32_Release` oder `Build\Win64_Debug`. EXE, DLL und BPL liegen in `Build\Win32` oder `Build\Win64`. Beim direkten `.dpk`-Build übernimmt die BPL den mit `-E` oder `/p:DCC_ExeOutput` angegebenen Pfad, wenn `-LE` beziehungsweise `/p:DCC_BplOutput` fehlt. Ohne `-LN` beziehungsweise `/p:DCC_DcpOutput` landet die DCP neben der BPL. Nach dem Quellnamen können die nativen Ausgabeoptionen `-E`, `-LE`, `-LN` und `-NU` folgen. Der Helper lädt die IDE-Umgebung und übergibt die Optionen in einer temporären CFG-Datei. Mit `-KeepCFG` vor der Projektdatei bleibt diese CFG auch bei einem Compilerfehler erhalten. Der Helper gibt den vollständigen Pfad aus. Ob mit MSBuild oder direkt gebaut wird, entscheidet der Helper anhand der gleichnamigen `.dproj`.
 
 ### Build über die IDE
 

@@ -78,6 +78,11 @@ set "DEFAULT_VERSION="
 if /i "%VERSION_FORMAT%"=="info" if exist "%VERSION_FILE%" for /f "tokens=2 delims==" %%V in ('findstr /b /c:"version=" "%VERSION_FILE%"') do set "DEFAULT_VERSION=%%V"
 if defined DEFAULT_VERSION set "DEFAULT_VERSION=%DEFAULT_VERSION:"=%"
 if /i "%VERSION_FORMAT%"=="json" if exist "%VERSION_FILE%" for /f "delims=" %%V in ('powershell.exe -NoProfile -Command "(ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($env:VERSION_FILE))).version"') do set "DEFAULT_VERSION=%%V"
+if /i "%VERSION_FORMAT%"=="exe" (
+    if not exist "%VERSION_FILE%" (echo Versionsdatei fehlt: "%VERSION_FILE%" & exit /b 1)
+    for /f "delims=" %%V in ('powershell.exe -NoProfile -Command "$exe = [IO.Path]::GetFullPath($env:VERSION_FILE); $version = & $exe -GetVersion $exe; if ($LASTEXITCODE -ne 0) { exit 1 }; $version"') do set "DEFAULT_VERSION=%%V"
+    if not defined DEFAULT_VERSION (echo Versionsabfrage fehlgeschlagen. Bitte die EXE mit Versionsinformation neu erstellen. & exit /b 1)
+)
 if "%VERSION_TRIM_BUILD%"=="1" for /f "delims=-" %%V in ("%DEFAULT_VERSION%") do set "DEFAULT_VERSION=%%V"
 set "VERSION=%RELEASE_VERSION%"
 if defined VERSION goto :version_ready

@@ -177,7 +177,6 @@ begin
     Fail('Invalid direct compiler build configuration: ' + ConfigName);
 
   Directories[okExe] := 'Build\' + Platform;
-  Directories[okBpl] := Directories[okExe];
   Directories[okDcu] := Directories[okExe] + '_' + ConfigName;
 
   for var OutputKind := Low(TOutputKind) to High(TOutputKind) do
@@ -226,6 +225,8 @@ begin
     Inc(Index);
   end;
 
+  if Directories[okBpl] = '' then
+    Directories[okBpl] := Directories[okExe];
   if Directories[okDcp] = '' then
     Directories[okDcp] := Directories[okBpl];
 

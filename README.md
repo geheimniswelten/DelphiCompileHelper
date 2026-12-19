@@ -17,6 +17,16 @@ Die gespeicherte `.dproj` ist die gemeinsame Grundlage für den Build in der Del
 
 Skripte und KI-Assistenten rufen für reguläre Builds `DelphiCompileHelper.exe` mit der Projektdatei auf. Der Helper lädt `rsvars.bat` beziehungsweise `rsvars64.bat` aus der gewählten Delphi-Installation und startet MSBuild in dieser Umgebung. Direkte Aufrufe von MSBuild oder `dcc*.exe` sind für gezielte Diagnosen gedacht.
 
+## Programmversion
+
+```powershell
+.\DelphiCompileHelper.exe -Version
+.\DelphiRegisterHelper.exe -Version
+```
+
+Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Der Compile-Helper schreibt die Nummer in die Konsole, der Register-Helper zeigt sie in einem Dialog. Mit einem Wert wie `-Version 13` ist der Schalter weiterhin ein Alias für den IDE-Filter `-Versions 13`.
+
+
 ## Aufrufe
 
 ```text
@@ -54,7 +64,7 @@ Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltig
 
 ## Direktbuild aus `.dpr` oder `.dpk`
 
-Fehlt die gleichnamige `.dproj`, kann der Helper Windows-Quellprojekte mit `dcc32.exe` oder `dcc64.exe` bauen. Standard sind Win32 und Release. Mit `-C Debug` werden Debug-Compileroptionen gesetzt. Eine installierte Delphi-Version oder `Newest` wählen. Android, iOS und weitere Zielplattformen benötigen eine `.dproj`.
+Fehlt die gleichnamige `.dproj`, kann der Helper Windows-Quellprojekte mit `dcc32.exe` oder `dcc64.exe` bauen. Standard sind Win32 und Release. Mit `-C Debug` schaltet der Helper die Optimierung ab und aktiviert Stackframes, Bereichs- und Überlaufprüfungen sowie Debug-Symbole mit Unit-Namen. Debug-Bibliothekspfade stehen bei der Unit- und Include-Suche an erster Stelle. Eine installierte Delphi-Version oder `Newest` wählen. Android, iOS und weitere Zielplattformen benötigen eine `.dproj`.
 
 ```bat
 DelphiCompileHelper -Build 13 "Werkzeug.dpr"
@@ -236,4 +246,4 @@ Referenzen: [Compiler-Versionen](https://docwiki.embarcadero.com/RADStudio/Flore
 
 ## GitHub-Release
 
-Die Projektgruppe `DelphiHelpers.groupproj` enthaelt beide Projekte. Beide als Release/Win32 bauen. Anschliessend `RELEASE.cmd` starten, die Version ohne fuehrendes v eingeben und den Tag-Push bestaetigen. Git und GitHub CLI muessen installiert sein. Das Skript taggt den aktuellen Commit und haengt `DelphiCompileHelper.exe`, `DelphiRegisterHelper.exe` und `DelphiCompileHelper-ReadMe.md` einzeln an das GitHub-Release.
+Die Projektgruppe `DelphiHelpers.groupproj` enthaelt beide Projekte. Beide als Release/Win32 bauen. Die gemeinsame Version in `DelphiCompileHelper/DelphiCompileHelper.Version.pas` vor dem Build setzen. Anschliessend `RELEASE.cmd` starten, die mit `DelphiCompileHelper.exe -Version` ausgegebene Nummer eingeben und den Tag-Push bestaetigen. Git und GitHub CLI muessen installiert sein. Das Skript taggt den aktuellen Commit und haengt `DelphiCompileHelper.exe`, `DelphiRegisterHelper.exe` und `DelphiCompileHelper-ReadMe.md` einzeln an das GitHub-Release.

@@ -43,6 +43,7 @@
     <None Include="DelphiRegisterHelper.manifest" />
     <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas" />
     <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas" />
+    <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Version.pas" />
     <BuildConfiguration Include="Base"><Key>Base</Key></BuildConfiguration>
     <BuildConfiguration Include="Debug"><Key>Cfg_1</Key><CfgParent>Base</CfgParent></BuildConfiguration>
     <BuildConfiguration Include="Release"><Key>Cfg_2</Key><CfgParent>Base</CfgParent></BuildConfiguration>

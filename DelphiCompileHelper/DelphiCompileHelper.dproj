@@ -573,6 +573,7 @@
         <DCCReference Include="DelphiCompileHelper.Environment.pas"/>
         <DCCReference Include="DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="DelphiCompileHelper.Packages.pas"/>
+        <DCCReference Include="DelphiCompileHelper.Version.pas"/>
         <None Include="DelphiCompileHelper.rc"/>
         <BuildConfiguration Include="Platforms">
             <Key>Cfg_7</Key>

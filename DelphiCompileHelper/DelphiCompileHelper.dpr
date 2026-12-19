@@ -19,7 +19,8 @@ uses
   DelphiCompileHelper.DirectOptions in 'DelphiCompileHelper.DirectOptions.pas',
   DelphiCompileHelper.Environment in 'DelphiCompileHelper.Environment.pas',
   DelphiCompileHelper.Installations in 'DelphiCompileHelper.Installations.pas',
-  DelphiCompileHelper.Packages in 'DelphiCompileHelper.Packages.pas';
+  DelphiCompileHelper.Packages in 'DelphiCompileHelper.Packages.pas',
+  DelphiCompileHelper.Version in 'DelphiCompileHelper.Version.pas';
 
 type
   TWideArgs = array[0..32767] of PWideChar;
@@ -856,8 +857,9 @@ end;
 
 procedure Help;
 begin
-  WriteLn('DelphiCompileHelper v1.1');
+  WriteLn('DelphiCompileHelper ', HelperVersion);
   WriteLn;
+  WriteLn('Helper version:   -Version (when used alone)');
   WriteLn('DelphiVersions:  -List | -DetailList | -FullList');
   WriteLn('ProjectInfos:    -Configs | -Platforms | -ActiveConfig <projekt.dproj>');
   WriteLn('BuildProject:    -Compile <DelphiVersion>|Newest|Project [-Platform|-P <Platform>] [-Config|-C <Config>] <project.dproj|group.groupproj> [...]');
@@ -990,6 +992,10 @@ begin
   Files := TStringList.Create;
   try
     GetArguments(Args);
+    if (Args.Count = 1) and SameText(Args[0], '-Version') then begin
+      WriteLn(HelperVersion);
+      Exit;
+    end;
     if (Args.Count = 0) or ((Args.Count = 1) and ((Args.IndexOf('-?') >= 0) or (Args.IndexOf('-help') >= 0))) then begin
       Help;
       Exit;

@@ -12,6 +12,16 @@ Die Release-EXEs beider Projekte liegen nach dem Build (Release/Win32) neben die
 - `DelphiRegisterHelper/DelphiRegisterHelper.dproj`: VCL-Projekt.
 - Die gemeinsamen Units für IDE-Erkennung und Package-Verwaltung liegen in `DelphiCompileHelper/` und werden von beiden Projekten verwendet.
 
+## Programmversion
+
+```powershell
+.\DelphiCompileHelper.exe -Version
+.\DelphiRegisterHelper.exe -Version
+```
+
+Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Der Compile-Helper schreibt die Nummer in die Konsole, der Register-Helper zeigt sie in einem Dialog. Mit einem Wert wie `-Version 13` ist der Schalter weiterhin ein Alias für den IDE-Filter `-Versions 13`.
+
+
 ## DelphiCompileHelper verwenden
 
 Für reguläre externe Builds `DelphiCompileHelper.exe` mit der vorhandenen `.dproj` verwenden. In IDE und Skript gibt dieselbe Projektdatei die Suchpfade, Ausgabeverzeichnisse und Defines vor. Dafür dieselbe Delphi-Version und dasselbe IDE-Profil verwenden. Mit `-P` und `-C` bei Bedarf die Plattform und Konfiguration des IDE-Builds wählen. Bedingte DPROJ-Vorgaben wie `Platform` und `Config` greifen, wenn die jeweilige Eigenschaft noch leer ist.

@@ -95,10 +95,11 @@ end;
 procedure AppendLibraryOptions(const D: TDelphi; const Platform: string; Debug: Boolean;
   Env, Options: TStrings);
 var
-  LibraryOptions, SearchPaths, ResourcePaths, Namespaces: TStringList;
-  LibraryPath, SearchPath, IncludePath, ResourcePath: string;
+  LibraryOptions, BasePaths, SearchPaths, ResourcePaths, Namespaces: TStringList;
+  LibraryPath, SearchPath, IncludePath, ObjectPath, ResourcePath: string;
 begin
   LibraryOptions := TStringList.Create;
+  BasePaths := TStringList.Create;
   SearchPaths := TStringList.Create;
   ResourcePaths := TStringList.Create;
   Namespaces := TStringList.Create;
@@ -117,25 +118,29 @@ begin
       if SameText(Platform, 'Win32') and not DirectoryExists(LibraryPath) then
         LibraryPath := TPath.Combine(D.Root, 'lib');
     end;
-    AppendList(SearchPaths, LibraryPath);
+    AppendList(BasePaths, LibraryPath);
 
     IncludePath := ExpandIDEValue(Env.Values['BDSINCLUDE'], Env);
     if IncludePath = '' then
       IncludePath := TPath.Combine(D.Root, 'include');
-    AppendList(SearchPaths, IncludePath);
-    AppendList(SearchPaths, ExpandIDEValue(LibraryOptions.Values['DelphiDCPOutput'], Env));
+    AppendList(BasePaths, IncludePath);
+    AppendList(BasePaths, ExpandIDEValue(LibraryOptions.Values['DelphiDCPOutput'], Env));
 
+    AppendList(ResourcePaths, ExpandIDEValue(LibraryOptions.Values['DelphiTranslatedResourcePath'], Env));
+    for var Path in BasePaths do begin
+      if SearchPaths.IndexOf(Path) < 0 then
+        SearchPaths.Add(Path);
+      if ResourcePaths.IndexOf(Path) < 0 then
+        ResourcePaths.Add(Path);
+    end;
     SearchPath := QuotedPaths(SearchPaths);
     if SearchPath <> '' then begin
       Options.Add('-U' + SearchPath);
       Options.Add('-I' + SearchPath);
-      Options.Add('-O' + SearchPath);
     end;
-
-    AppendList(ResourcePaths, ExpandIDEValue(LibraryOptions.Values['DelphiTranslatedResourcePath'], Env));
-    for var Path in SearchPaths do
-      if ResourcePaths.IndexOf(Path) < 0 then
-        ResourcePaths.Add(Path);
+    ObjectPath := QuotedPaths(BasePaths);
+    if ObjectPath <> '' then
+      Options.Add('-O' + ObjectPath);
     ResourcePath := QuotedPaths(ResourcePaths);
     if ResourcePath <> '' then
       Options.Add('-R' + ResourcePath);
@@ -149,6 +154,7 @@ begin
     Namespaces.Free;
     ResourcePaths.Free;
     SearchPaths.Free;
+    BasePaths.Free;
     LibraryOptions.Free;
   end;
 end;
@@ -186,7 +192,11 @@ begin
     Options.Add('-$L+');
     Options.Add('-$Y+');
     Options.Add('-$O-');
+    Options.Add('-$W+');
+    Options.Add('-$R+');
+    Options.Add('-$Q+');
     Options.Add('-V');
+    Options.Add('-VN');
   end else begin
     Options.Add('-DRELEASE');
     Options.Add('-$D-');

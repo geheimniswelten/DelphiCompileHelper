@@ -46,11 +46,11 @@ Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Beide s
 
 Mit `-File`, `-Product` oder `-Both` lässt sich die Auswahl festlegen. `-File -Product` entspricht `-Both`. Auch `-FileVersion` und `-ProductVersion` sind gültig. Beim Lesen ist FileVersion der Standard. Bei Auswahl beider Felder werden die Werte als `FileVersion=...` und `ProductVersion=...` ausgegeben.
 
-`-SetVersion` akzeptiert auch Datumsvorlagen wie `yyyy.mm.dd.build` und `y.m.d.b`. `-Date` steht für `yyyy.mm.dd.build`. Die Vorlagen verwenden die lokale Uhrzeit beim Aufruf. Es gelten `yyyy` und `y` für das volle Jahr, `yy` für das zweistellige Jahr sowie `m`, `d`, `h`, `n`, `s` und `z` für Monat, Tag, Stunde, Minute, Sekunde und Millisekunde. `mm`, `dd`, `hh`, `nn`, `ss` und `zzz` sind gleichwertige Schreibweisen. Jede Komponente kann auch eine feste Zahl sein.
+`-SetVersion` akzeptiert auch Datumsvorlagen wie `yyyy.mm.dd.build` und `y.m.d.b`. `-Date` steht für `yyyy.mm.dd.build`. Die Vorlagen verwenden die lokale Uhrzeit beim Aufruf. Es gelten `yyyy` und `y` für das volle Jahr, `yy` für das zweistellige Jahr sowie `m`, `d`, `h`, `n`, `s` und `z` für Monat, Tag, Stunde, Minute, Sekunde und Millisekunde. `mm`, `dd`, `hh`, `nn`, `ss` und `zzz` sind gleichwertige Schreibweisen. Jede Komponente kann eine feste Zahl oder `*` sein. `*` übernimmt den bisherigen Wert an dieser Stelle. Zum Beispiel setzt `-SetVersion 1.2.3.* "App.dproj"` die ersten drei Komponenten und behält den Build-Wert.
 
 Als vierte Komponente erhöht `build` beziehungsweise `b` den bisherigen vierten Wert um eins. `count` beziehungsweise `c` erhöht ihn bei gleichen ersten drei Komponenten und beginnt bei `0`, sobald sich diese ändern.
 
-Bei `-SetVersion` und `-IncVersion` setzen zwei Werte vor dem Pfad die Reihenfolge fest. Der erste Wert gilt für FileVersion, der zweite für ProductVersion. Bei einem Wert oder der Standardmaske gilt die gewählte Feldauswahl. Ohne Feldauswahl werden beide Felder geändert, wenn ihre bisherigen Werte numerisch gleich sind. Bei verschiedenen Werten ändert sich FileVersion. Bei mehreren passenden Ressourcen den gewünschten Pfad ausdrücklich angeben. RC-Versionen müssen als Literale vorliegen. DRES wird im Windows-RES-Format unterstützt. DPROJ-Versionen werden aus lokalen Projekteigenschaften ermittelt. Importierte MSBuild-Dateien werden dabei nicht ausgewertet.
+Bei `-SetVersion` und `-IncVersion` setzen zwei Werte vor dem Pfad die Reihenfolge fest. Der erste Wert gilt für FileVersion, der zweite für ProductVersion. Bei einem Wert oder der Standardmaske gilt die gewählte Feldauswahl. Ohne Feldauswahl werden beide Felder geändert, wenn ihre bisherigen Werte numerisch gleich sind. Bei verschiedenen Werten ändert sich FileVersion. Bei mehreren passenden Ressourcen den gewünschten Pfad ausdrücklich angeben. RC-Versionen müssen als Literale vorliegen. DRES wird im Windows-RES-Format unterstützt. Beim Setzen der `FileVersion` einer DPROJ gleicht der Helper auch die vier numerischen Felder der Modulversion ab. DPROJ-Versionen werden aus lokalen Projekteigenschaften ermittelt. Importierte MSBuild-Dateien werden dabei nicht ausgewertet.
 
 ## Aufrufe
 
@@ -60,7 +60,6 @@ DelphiCompileHelper -DetailList
 DelphiCompileHelper -FullList
 DelphiCompileHelper -Configs Projekt.dproj
 DelphiCompileHelper -Platforms Projekt.dproj
-DelphiCompileHelper -Platfoms Projekt.dproj
 DelphiCompileHelper -ActiveConfig Projekt.dproj
 DelphiCompileHelper -SyncEnvFiles Newest
 DelphiCompileHelper -CheckDFM Hauptfenster.dfm
@@ -71,7 +70,7 @@ DelphiCompileHelper -Compile Project -C Release Projekt.dproj
 DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dproj /t:Rebuild
 ```
 
-`-Platfoms` wird wie gewuenscht als Alias fuer `-Platforms` akzeptiert. Befehle und Optionsnamen sind nicht von Gross-/Kleinschreibung abhaengig. Werte nach `-Compile`, `-Platform`/`-P` und `-Config`/`-C` koennen mit Leerzeichen, `=` oder `:` getrennt werden, auch mit Leerzeichen um das Trennzeichen.
+Befehle und Optionsnamen sind nicht von Gross-/Kleinschreibung abhaengig. Werte nach `-Compile`, `-Platform`/`-P` und `-Config`/`-C` koennen mit Leerzeichen, `=` oder `:` getrennt werden, auch mit Leerzeichen um das Trennzeichen.
 
 Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet dann die gleichnamige `.dproj` im selben Verzeichnis, beispielsweise `Projekt.dpr` -> `Projekt.dproj` oder `Package.dpk` -> `Package.dproj`. Fehlt diese Datei, verwenden `-Build`, `-Compile` und `-Make` für Win32 oder Win64 den direkten Compiler. Projektabfragen und `-Clean` benötigen die `.dproj`.
 
@@ -79,7 +78,7 @@ Bei MSBuild stehen die Helper-Optionen vor der Projektdatei. **Alle Argumente na
 
 Bei Einzelprojekten verwenden fehlende `-P`/`-C` die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
 
-Bei `.groupproj` führt MSBuild `-Build`, `-Make`, `-Compile` oder `-Clean` für die Gruppe aus. Eine installierte Delphi-Version oder `Newest` angeben. Ohne `-P` und `-C` gelten die von MSBuild ausgewerteten Einstellungen der Gruppe und ihrer Projekte. Mit `-P` bzw. `-C` übergibt der Helper die Werte als globale MSBuild-Eigenschaften. Die Projektabfragen und `-Register` nach dem Build verwenden einzelne Projekte.
+Bei `.groupproj` führt MSBuild `-Build`, `-Make`, `-Compile` oder `-Clean` für die Gruppe aus. Ohne Versionsangabe gilt `Newest`. Ohne `-P` und `-C` gelten die von MSBuild ausgewerteten Einstellungen der Gruppe und ihrer Projekte. Mit `-P` bzw. `-C` übergibt der Helper die Werte als globale MSBuild-Eigenschaften. Die Projektabfragen und `-Register` nach dem Build verwenden einzelne Projekte.
 
 `Project` waehlt anhand von `<ProjectVersion>` die naechstpassende installierte Delphi-Version. Zuerst werden die naechsten bekannten Projektformate bestimmt; mehrere gleich passende Compiler bleiben Kandidaten. Danach gewinnt die vorhandene Installation mit dem kleinsten Abstand ihrer CompilerVersion zu diesen Kandidaten. Bei gleichem Abstand wird die neuere Delphi-Version verwendet. Innerhalb derselben Version bleibt die normale Prioritaet von Standardprofil und Architektur erhalten.
 
@@ -89,7 +88,7 @@ Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltig
 
 ## Direktbuild aus `.dpr` oder `.dpk`
 
-Fehlt die gleichnamige `.dproj`, kann der Helper Windows-Quellprojekte mit `dcc32.exe` oder `dcc64.exe` bauen. Standard sind Win32 und Release. Mit `-C Debug` schaltet der Helper die Optimierung ab und aktiviert Stackframes, Bereichs- und Überlaufprüfungen sowie Debug-Symbole mit Unit-Namen. Debug-Bibliothekspfade stehen bei der Unit- und Include-Suche an erster Stelle. Eine installierte Delphi-Version oder `Newest` wählen. Android, iOS und weitere Zielplattformen benötigen eine `.dproj`.
+Fehlt die gleichnamige `.dproj`, kann der Helper Windows-Quellprojekte mit `dcc32.exe` oder `dcc64.exe` bauen. Standard sind Win32 und Release. Mit `-C Debug` schaltet der Helper die Optimierung ab und aktiviert Stackframes, Bereichs- und Überlaufprüfungen sowie Debug-Symbole mit Unit-Namen. Debug-Bibliothekspfade stehen bei der Unit- und Include-Suche an erster Stelle. Ohne Versionsangabe gilt `Newest`. Android, iOS und weitere Zielplattformen benötigen eine `.dproj`.
 
 ```bat
 DelphiCompileHelper -Build 13 "Werkzeug.dpr"
@@ -129,12 +128,24 @@ Newest
 `-DetailList` liefert den kompletten Katalog von Delphi 1 bis 13.x, ergaenzt um erkannte zukuenftige Versionen und vorhandene Profile/x64-IDE-Eintraege. Ausgabe als UTF-8 mit Tabulatoren und Kopfzeile:
 
 ```text
-CompilerVersion IDEVersion DelphiVersion MarketingName RegistryPath
+CompilerVersion IDEVersion DelphiVersion MarketingName RegistryPath Available
 ```
 
-`-FullList` ergaenzt `BDSExe`, `FrameworkDir` und `MSBuildExe`. Leere Pfadfelder bedeuten: dieser Pfad wurde nicht ermittelt bzw. die EXE ist nicht vorhanden. Der RegistryPath ist relativ zu HKCU/HKLM. `CompilerVersion` ist die Ganzzahlschreibweise, etwa `370` fuer 37.0 oder `185` fuer Delphi 2007 Win32. Delphi 1 verwendet eine INI und hat daher einen leeren RegistryPath.
+`Available` ist `true`, wenn die IDE-EXE gefunden wurde und der Eintrag auch in `-List` erscheint. Katalogeinträge ohne verfügbare IDE haben `false`.
+
+`-FullList` übernimmt dieselben Spalten und ergänzt nach `Available` die Felder `BDSExe`, `FrameworkDir` und `MSBuildExe`. Leere Pfadfelder bedeuten: dieser Pfad wurde nicht ermittelt bzw. die EXE ist nicht vorhanden. Der RegistryPath ist relativ zu HKCU/HKLM. `CompilerVersion` ist die Ganzzahlschreibweise, etwa `370` fuer 37.0 oder `185` fuer Delphi 2007 Win32. Delphi 1 verwendet eine INI und hat daher einen leeren RegistryPath.
 
 `-Configs` listet die benannten BuildConfiguration-Eintraege ohne Base/Basis. `-Platforms` listet die im DPROJ aktivierten Plattformen; Deployment-Metadaten werden dabei nicht als Plattformliste verwendet. `-ActiveConfig` liefert genau `Plattform Konfiguration`, etwa `Win32 Release`. Gemeint sind die gespeicherten DPROJ-Vorgaben, nicht der ungespeicherte Zustand einer laufenden IDE.
+
+## Delphi-IDE starten
+
+```bat
+DelphiCompileHelper.exe -StartIDE 13
+DelphiCompileHelper.exe -StartIDE -Version 13 "C:\Meine Projekte\App.dproj"
+DelphiCompileHelper.exe -StartIDE 13-Test -np "App.dproj"
+```
+
+`-StartIDE` verwendet die Versions- und Profilnamen aus `-List`, einschließlich `Newest` und Varianten wie `13:x64`. Alle Argumente nach der Versionsangabe werden in derselben Reihenfolge an die IDE übergeben. Relative Projektpfade beziehen sich auf das Arbeitsverzeichnis des Aufrufs. Der Helper kehrt nach dem Start sofort zurück.
 
 ## Installation und Profile
 
@@ -144,7 +155,7 @@ Unbekannte numerische Embarcadero-IDE-Versionen oberhalb der hoechsten CompilerV
 
 Die Package-Registrierung und `DelphiRegisterHelper` verwenden denselben dynamischen Katalog. Neu erkannte Versionen funktionieren deshalb auch mit `-Register`, `-IsRegistered` und `-Unregister`, mit alternativen Profilen und mit x64-IDE-Eintraegen. Fuer neuere RTL-/DesignIDE-Packagekennungen besteht keine Grenze beim letzten bekannten Katalogeintrag; auch eine numerische Nachkommaversion wird verarbeitet. Ein Versionssuffix im Dateinamen der zu registrierenden BPL ist nicht erforderlich. Grundlage bleiben die bekannten Registry-, PE- und Package-Formate; zukuenftige Herstelleraenderungen an diesen Formaten lassen sich nicht vorhersagen.
 
-`Newest` waehlt die hoechste vorhandene Compiler-/IDE-Version. Bei gleicher Version hat das Standardprofil mit 32-Bit-IDE Vorrang, danach dessen x64-IDE und anschliessend andere Profile.
+`Newest` ist die Vorgabe für Builds ohne Versionsangabe und wählt die höchste installierte Compiler-/IDE-Version. `-Build 13`, `-Build -Version 13` und `-Build -Versions=13` wählen dieselbe IDE. Bei gleicher Version hat das Standardprofil mit 32-Bit-IDE Vorrang, danach dessen x64-IDE und anschliessend andere Profile.
 
 Vor einem Build wird die `bin\rsvars.bat` der gewaehlten Installation in einem eigenen Prozess geladen. Fuer die x64-IDE wird, falls vorhanden, `bin64\rsvars64.bat` verwendet. Profil-Umgebungsvariablen gelten nur im Kindprozess. Alternative Profile erhalten die MSBuild-Property `BDSAppDataBaseDir`; x64 erhaelt `DCC_PreferredToolArchitecture=x64`. Beim Kompilieren werden die unten beschriebenen IDE-XML-Exporte standardmaessig geprueft und bei Bedarf aktualisiert. Registry und DPROJ werden dabei nicht geaendert. Package-Befehle schreiben ausschliesslich die gewaehlten Package-Eintraege unter HKCU.
 
@@ -188,15 +199,14 @@ Wie alle Helper-Optionen stehen `-NoSyncEnvFiles` beziehungsweise `-SyncEnvFiles
 
 ## DFM-Dateien prüfen und formatieren
 
-`-CheckDFM` prüft eine Text-DFM oder eine klassische binäre DFM (`TPF0`) im Lesezugriff. `-FormatDFM` schreibt die Datei nach erfolgreicher Prüfung als Delphi-formatierten Text. Die Reihenfolge der Komponenten und Eigenschaften bleibt erhalten. Beide Befehle arbeiten direkt mit der DFM-Datei, unabhängig von Delphi-IDE und MSBuild.
+`-CheckDFM` prüft eine Text-DFM oder eine klassische binäre DFM (`TPF0`) im Lesezugriff. `-FormatDFM` schreibt die Datei nach erfolgreicher Prüfung als Delphi-formatierten Text. Die Reihenfolge der Komponenten und Eigenschaften bleibt erhalten. Beide Befehle akzeptieren `.dfm` oder `.pas` und arbeiten unabhängig von Delphi-IDE und MSBuild. Bei einer `.pas` hat die DFM aus `{$R ...}` oder `{$RESOURCE ...}` Vorrang. Relative Pfade beginnen im Verzeichnis der Unit und `*` steht für ihren Dateinamen ohne `.pas`. Fehlt eine DFM-Direktive, gilt die gleichnamige `.dfm` neben der Unit. Verweist die Unit auf mehrere unterschiedliche DFMs, gib die gewünschte `.dfm` direkt an.
 
 ```powershell
-.\DelphiCompileHelper.exe -CheckDFM ".\Hauptfenster.dfm"
+.\DelphiCompileHelper.exe -CheckDFM ".\Hauptfenster.pas"
 .\DelphiCompileHelper.exe -FormatDFM ".\Hauptfenster.dfm"
-.\DelphiCompileHelper.exe -FormatDFM -Encoding UTF8 ".\Hauptfenster.dfm"
 ```
 
-Bei Textdateien erkennt der Helper die Kodierung anhand einer vorhandenen BOM. Für Text ohne BOM verwendet er standardmäßig Windows-ANSI. Mit `-Encoding UTF8` lässt sich für beide Befehle UTF-8 wählen. `-Encoding ANSI` wählt ausdrücklich Windows-ANSI.
+Bei Textdateien erkennt der Helper die Eingabekodierung automatisch. Eine BOM hat Vorrang. Ohne BOM verwendet er gültiges UTF-8, sonst Windows-ANSI. Für mehrdeutige Altdateien lässt sich die Eingabekodierung mit `-Encoding ANSI` oder `-Encoding UTF8` vorgeben. Die Ausgabe erzeugt Delphis DFM-Writer mit seinen Einrückungen und Zeilenumbrüchen. Er schreibt eine UTF-8-BOM, wenn Bezeichner außerhalb von ASCII vorkommen.
 
 ## Packages registrieren, abfragen und deregistrieren
 
@@ -218,10 +228,10 @@ Bei Textdateien erkennt der Helper die Kodierung anhand einer vorhandenen BOM. F
 
 # Deregistrieren ignoriert den Pfad: auch verschobene/geloeschte BPLs entfernen.
 .\DelphiCompileHelper.exe -Unregister -Versions 13 -Profiles BDS -DryRun "Z:\alter-Pfad\Design370.bpl"
-.\DelphiCompileHelper.exe -Deregister -Versions 13 -P Win64 "Design?*.bpl"
+.\DelphiCompileHelper.exe -Unregister -Versions 13 -P Win64 "Design?*.bpl"
 ```
 
-`-Register` funktioniert eigenstaendig oder zusammen mit `-Make`/`-Compile`/`-Build`; nach einem fehlgeschlagenen Build wird nichts registriert. `-Unregister` und `-Deregister` sind gleichwertig, ebenso `-IsRegistered` und `-Registered`. `-Versions` (auch `-Version`, `-DelphiVersions`, `-RegisterVersions`) akzeptiert die Versionsnamen aus `-List`, Kurzformen wie `13`, `Newest` oder `All`, kommasepariert. `-Profiles` (auch `-Profile`, `-RegistryProfiles`) waehlt vorhandene Profilstaemme, ebenfalls kommasepariert; `All` beruecksichtigt alle vorhandenen Profile. Registrierung und Deregistrierung verwenden standardmaessig `BDS`; Abfragen suchen standardmaessig in allen Profilen. Versionen sind standardmaessig `All`. `-P Win32`/`x86` oder `-P Win64`/`x64` begrenzt die Zielarchitektur; ohne diese Angabe werden beide beruecksichtigt. Namen wie `13:x64` in `-Versions` waehlen gezielt die x64-IDE.
+`-Register` funktioniert eigenstaendig oder zusammen mit `-Make`/`-Compile`/`-Build`; nach einem fehlgeschlagenen Build wird nichts registriert. `-Register 13`, `-Register -Version 13` und `-Register -Versions=13` sind gleichwertig. `-Register`, `-IsRegistered` und `-Unregister` akzeptieren auch eine kommaseparierte Auswahl aus `-List` sowie `Newest` und `All`. `-Profiles` (auch `-Profile`, `-RegistryProfiles`) waehlt vorhandene Profilstaemme, ebenfalls kommasepariert; `All` beruecksichtigt alle vorhandenen Profile. Registrierung und Deregistrierung verwenden standardmaessig `BDS`; Abfragen suchen standardmaessig in allen Profilen. Versionen sind standardmaessig `All`. `-P Win32`/`x86` oder `-P Win64`/`x64` begrenzt die Zielarchitektur; ohne diese Angabe werden beide beruecksichtigt. Namen wie `13:x64` in `-Versions` waehlen gezielt die x64-IDE.
 
 **All bedeutet alle kompatiblen IDEs.** Eine mit Delphi 13 erstellte BPL wird nur in Delphi 13 registriert, eine Win64-BPL nur in einer x64-IDE. Es erfolgt keine Cross-Version-Registrierung und kein automatisches Kompilieren fuer weitere Delphi-Versionen. Die Version wird offline aus Compilerkennung, Package-Abhaengigkeiten und PE-Imports gelesen, auch wenn der Dateiname keinen Versionssuffix hat. Die BPL wird dabei nicht ausgefuehrt. Nur wenn diese Informationen fehlen, kann eine explizit gewaehlte einzelne Delphi-Version als Vorgabe dienen; widerspruechliche erkannte Versionen werden abgewiesen. Reine Runtime-Packages werden beim Registrieren uebersprungen; sie muessen als Abhaengigkeiten weiterhin erreichbar sein.
 
@@ -239,7 +249,7 @@ Das eigenstaendige VCL-Projekt liegt unter `DelphiRegisterHelper\DelphiRegisterH
 .\DelphiRegisterHelper.exe "C:\Win32\Design370.bpl" "C:\Win64\Design370.bpl"
 ```
 
-Alternativ ueber **BPL-Dateien laden…** mehrere Dateien auswaehlen. Die `TControlList` zeigt jede BPL nur bei der passenden Delphi-Version und IDE-Architektur, mit eigenen Eintraegen fuer deren Registry-Profile. Fehlt einer installierten Variante die BPL, erscheint **Package fehlt**; fehlt zu einer BPL die IDE, erscheint **Installation fehlt**. `-Versions 11,13,14` begrenzt die Auswahl (Default `All`, optional z.B. `13:x64`). Eine explizit angeforderte fehlende IDE erscheint einmal statt je BPL. Dateinamenmuster `*`/`?` werden akzeptiert. Die Eintraege zeigen Dateiname, Verzeichnis, Status und beide Aktionsknoepfe. Inkompatible und reine Runtime-Packages koennen nicht registriert werden. Ein Update kann eine gleichnamige alte Pfadregistrierung ersetzen. Auch bei einer fehlenden oder inzwischen ungueltigen BPL bleibt Deregistrieren vorhandener Eintraege moeglich.
+Alternativ ueber **BPL-Dateien laden…** mehrere Dateien auswaehlen. Die `TControlList` zeigt jede BPL nur bei der passenden Delphi-Version und IDE-Architektur, mit eigenen Eintraegen fuer deren Registry-Profile. Fehlt einer installierten Variante die BPL, erscheint **Package fehlt**; fehlt zu einer BPL die IDE, erscheint **Installation fehlt**. Als ersten Parameter kann man die IDE-Auswahl direkt oder mit `-Version` bzw. `-Versions` angeben, zum Beispiel `13:x64` oder `-Versions=11,13,14`. Ohne Auswahl gilt `All`. Eine explizit angeforderte fehlende IDE erscheint einmal statt je BPL. Dateinamenmuster `*`/`?` werden akzeptiert. Die Eintraege zeigen Dateiname, Verzeichnis, Status und beide Aktionsknoepfe. Inkompatible und reine Runtime-Packages koennen nicht registriert werden. Ein Update kann eine gleichnamige alte Pfadregistrierung ersetzen. Auch bei einer fehlenden oder inzwischen ungueltigen BPL bleibt Deregistrieren vorhandener Eintraege moeglich.
 
 Unterhalb der Liste stehen **Alle registrieren**, **Alle deregistrieren** und **Status aktualisieren**. Die Sammelregistrierung betrifft die kompatiblen Eintraege, die Sammelderegistrierung die vorhandenen Eintraege der geladenen Dateinamen. Der vollständige Pfad ist auch als Zeilenhinweis verfuegbar. Zum Bauen im RAD-Studio-Kommandozeilenfenster:
 

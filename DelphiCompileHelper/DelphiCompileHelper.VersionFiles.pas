@@ -12,8 +12,8 @@ implementation
 uses
   Winapi.Windows, System.IOUtils, System.RegularExpressions, System.StrUtils,
   System.SysUtils, System.Variants, System.Win.ComObj,
-  DelphiCompileHelper.VersionBinary, DelphiCompileHelper.VersionRC,
-  DelphiCompileHelper.VersionProject;
+  DelphiCompileHelper.SourceResources, DelphiCompileHelper.VersionBinary,
+  DelphiCompileHelper.VersionProject, DelphiCompileHelper.VersionRC;
 
 type
   TVersionField = (vfFile, vfProduct);
@@ -77,6 +77,15 @@ begin
   Fields := Value.Split(['.']);
   if Length(Fields) <> Length(NewParts) then
     raise EArgumentException.Create('Expected four components in the version or date template: ' + Value);
+
+  if MatchStr('*', Fields) then begin
+    if not ParseVersion(Previous, OldParts) then
+      raise EInvalidOpException.Create('Cannot keep version components of ' + FieldName + ': ' + Previous);
+    var PreviousFields := Previous.Split(['.']);
+    for var I := Low(Fields) to High(Fields) do
+      if Fields[I] = '*' then
+        Fields[I] := PreviousFields[I];
+  end;
 
   BuildCounter := MatchText(Fields[3], ['build', 'b']);
   DailyCounter := MatchText(Fields[3], ['count', 'c']);
@@ -183,43 +192,16 @@ begin
 end;
 
 procedure ReadSourceResources(const Source: string; Scripts, Resources: TStrings);
-const
-  PascalToken = '''(?:''''|[^''])*''|//[^\r\n]*|\{[^}]*\}|\(\*[\s\S]*?\*\)';
-  ResourceName = '(?:''(?:''''|[^''])*''|"[^"]*"|[^\s]+)';
-  ResourceDirective = '\A\s*(?:R|RESOURCE)\s+(' + ResourceName
-    + ')(?:\s+(' + ResourceName + '))?\s*\z';
-var
-  Directive: string;
-  Match: TMatch;
-  Depth: Integer;
 begin
-  Depth := 0;
-  for var Token in TRegEx.Matches(TFile.ReadAllText(Source), PascalToken) do begin
-    if StartsStr('{$', Token.Value) then
-      Directive := Copy(Token.Value, 3, Token.Length - 3)
-    else if StartsStr('(*$', Token.Value) then
-      Directive := Copy(Token.Value, 4, Token.Length - 5)
-    else
-      Continue;
-    if TRegEx.IsMatch(Directive, '\A\s*(?:IF|IFDEF|IFNDEF|IFOPT)\b', [roIgnoreCase]) then
-      Inc(Depth)
-    else if TRegEx.IsMatch(Directive, '\A\s*(?:ENDIF|IFEND)\b', [roIgnoreCase]) then begin
-      if Depth > 0 then Dec(Depth);
-    end else if Depth = 0 then begin
-      Match := TRegEx.Match(Directive, ResourceDirective, [roIgnoreCase]);
-      if not Match.Success then
-        Continue;
-      var Compiled := ResourcePath(Match.Groups[1].Value, Source);
-      var Script := '';
-      if Match.Groups.Count > 2 then
-        Script := ResourcePath(Match.Groups[2].Value, Source);
-      if Script <> '' then
-        AddResource(Script, Scripts, Resources)
-      else begin
-        AddResource(Compiled, Scripts, Resources);
-        if MatchText(ExtractFileExt(Compiled), ['.res', '.dres']) then
-          AddResource(ChangeFileExt(Compiled, '.rc'), Scripts, Resources);
-      end;
+  for var Resource in ReadSourceResourceDirectives(Source, True) do begin
+    var Compiled := ResourcePath(Resource.Name, Source);
+    var Script := ResourcePath(Resource.SourceName, Source);
+    if Script <> '' then
+      AddResource(Script, Scripts, Resources)
+    else begin
+      AddResource(Compiled, Scripts, Resources);
+      if MatchText(ExtractFileExt(Compiled), ['.res', '.dres']) then
+        AddResource(ChangeFileExt(Compiled, '.rc'), Scripts, Resources);
     end;
   end;
 end;

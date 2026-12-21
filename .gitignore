@@ -18,3 +18,4 @@ __recovery/
 *.tvsconfig
 *.stat
 *.~dsk
+/*.local

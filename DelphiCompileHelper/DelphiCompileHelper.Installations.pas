@@ -27,12 +27,13 @@ procedure LoadDelphis;
 function  DelphiEdition(const D: TDelphi): string;
 function  Newest: Integer;
 function  FindDelphi(Name: string): Integer;
+function  IsDelphiVersionList(const Value: string): Boolean;
 function  ProjectDelphi(ProjectVersion: string): Integer;
 
 implementation
 
 uses
-  Winapi.Windows, System.SysUtils, System.StrUtils, System.Math, System.Win.Registry;
+  Winapi.Windows, System.SysUtils, System.StrUtils, System.Math, System.RegularExpressions, System.Win.Registry;
 
 type
   TKnown = record
@@ -428,6 +429,18 @@ begin
       Exit(i);
   end;
   Result := -1;
+end;
+
+function IsDelphiVersionList(const Value: string): Boolean;
+const
+  Selector = '\A(?:All|Newest|Project|(?:XE[0-9]*|[0-9]+(?:\.(?:[0-9]+|x))?)(?:-[^:\\/*?]+)?)(?::x(?:86|64))?\z';
+begin
+  // Distinguish an optional positional version from the first filename or pattern.
+  for var Item in Value.Split([',']) do
+    if MatchText(ExtractFileExt(Trim(Item)), ['.bpl', '.dproj', '.dpr', '.dpk', '.groupproj'])
+      or not TRegEx.IsMatch(Trim(Item), Selector, [roIgnoreCase]) then
+      Exit(False);
+  Result := Value <> '';
 end;
 
 function ProjectCode(Version: string): Integer;

@@ -56,7 +56,7 @@ begin
           Value := Copy(Option, Separator + 1);
           SetLength(Option, Separator - 1);
         end;
-        if not MatchText(Option, ['Versions', 'Version', 'DelphiVersions', 'RegisterVersions']) then
+        if not MatchText(Option, ['Version', 'Versions']) then
           raise EArgumentException.Create('Unbekannter Parameter: ' + Arg + '. Verwenden Sie -Versions 11,13 und BPL-Pfade.');
         if Value = '' then begin
           Inc(I);
@@ -66,7 +66,10 @@ begin
           raise EArgumentException.Create('Wert für -Versions fehlt.');
         if Versions <> '' then Versions := Versions + ',';
         Versions := Versions + Value;
-      end else Specs.Add(Arg);
+      end else if Options and (I = 0) and IsDelphiVersionList(Arg) then
+        Versions := Arg
+      else
+        Specs.Add(Arg);
       Inc(I);
     end;
     ExpandPackageSpecs(Specs, Files);

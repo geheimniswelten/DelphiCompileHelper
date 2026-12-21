@@ -17,6 +17,8 @@ uses
 const
   MSBuildNamespace = 'http://schemas.microsoft.com/developer/msbuild/2003';
   KeysProperty = 'VerInfo_Keys';
+  ModuleVersionProperties: array[0..3] of string =
+    ('VerInfo_MajorVer', 'VerInfo_MinorVer', 'VerInfo_Release', 'VerInfo_Build');
   UnknownValue = #1;
   DefaultVersion = '1.0.0.0';
 
@@ -26,6 +28,8 @@ type
   TProjectVersionInfo = record
     Document: IXMLDocument;
     KeysNode, LastGroup: IXMLNode;
+    ModuleNodes: array[0..3] of IXMLNode;
+    ModuleParts: array[0..3] of string;
     Config, Platform, Keys, FileVersion, ProductVersion: string;
     AutoGenerate, Active: Boolean;
   end;
@@ -155,6 +159,7 @@ var
   Root, Group, Node: IXMLNode;
   GroupCondition, Condition: TCondition;
   Name, Value: string;
+  ModuleIndex: Integer;
 begin
   Root := Info.Document.DocumentElement;
   for var I := 0 to Root.ChildNodes.Count - 1 do begin
@@ -181,6 +186,9 @@ begin
         Value := ReplaceText(Node.Text, '$(' + KeysProperty + ')', Properties.Values[KeysProperty]);
       end else
         Value := ExpandProperties(Trim(Node.Text), Properties, True);
+      ModuleIndex := IndexText(Name, ModuleVersionProperties);
+      if ModuleIndex >= 0 then
+        Info.ModuleNodes[ModuleIndex] := Node;
       ApplyProperty(Properties, Name, Value);
     end;
   end;
@@ -248,6 +256,8 @@ begin
       Properties.Values['Config'] := Result.Config;
       Properties.Values['Platform'] := Result.Platform;
       Result.KeysNode := nil;
+      for var I := Low(ModuleVersionProperties) to High(ModuleVersionProperties) do
+        Result.ModuleNodes[I] := nil;
       CollectProperties(Result, Properties);
     end;
     Result.Config := Properties.Values['Config'];
@@ -265,6 +275,9 @@ begin
     Result.Active := MatchText(Enabled, ['true', '1']);
     if not Result.Active then
       Exit;
+
+    for var I := Low(ModuleVersionProperties) to High(ModuleVersionProperties) do
+      Result.ModuleParts[I] := Properties.Values[ModuleVersionProperties[I]];
 
     if ContainsStr(Result.Keys, UnknownValue) then
       raise EArgumentException.Create('Cannot evaluate the version keys in the DPROJ: ' + FileName);
@@ -331,43 +344,134 @@ begin
   Result := Result + Name + '=' + Value;
 end;
 
-procedure SetScopedKeys(var Info: TProjectVersionInfo; const Keys: string);
+function FindPropertyGroup(const Root: IXMLNode; const Condition: string): IXMLNode;
+begin
+  for var I := Root.ChildNodes.Count - 1 downto 0 do begin
+    var Group := Root.ChildNodes[I];
+    if IsElement(Root, Group, 'PropertyGroup')
+        and SameText(Trim(VarToStr(Group.Attributes['Condition'])), Condition) then
+      Exit(Group);
+  end;
+  Result := nil;
+end;
+
+function FindNativeVersionGroup(const Info: TProjectVersionInfo; const Root: IXMLNode): IXMLNode;
+begin
+  for var I := 0 to Root.ChildNodes.Count - 1 do begin
+    var Group := Root.ChildNodes[I];
+    if not IsElement(Root, Group, 'ItemGroup') then
+      Continue;
+    for var J := 0 to Group.ChildNodes.Count - 1 do begin
+      var Config := Group.ChildNodes[J];
+      if IsElement(Group, Config, 'BuildConfiguration')
+          and SameText(VarToStr(Config.Attributes['Include']), Info.Config) then begin
+        var Key := Config.ChildNodes.FindNode('Key');
+        if (Key <> nil) and (Trim(Key.Text) <> '') then
+          Exit(FindPropertyGroup(Root, '''$(' + Trim(Key.Text) + '_' + Info.Platform + ')''!='''''));
+      end;
+    end;
+  end;
+  Result := nil;
+end;
+
+function SetScopedVersion(const Info: TProjectVersionInfo; const Keys, ModuleVersion: string): Boolean;
 var
-  Condition, GroupIndent, PropertyIndent: string;
-  Root, Group, Node, Previous: IXMLNode;
-  Index: Integer;
+  CombinedCondition: string;
+  Root, NativeGroup, CombinedGroup: IXMLNode;
+  NativeIndex: Integer;
+  Changed: Boolean;
+
+  function IndentOf(const Group: IXMLNode): string;
+  begin
+    var Index := Root.ChildNodes.IndexOf(Group);
+    if Index > 0 then begin
+      var Previous := Root.ChildNodes[Index - 1];
+      if (Previous.NodeType = ntText) and (Trim(Previous.Text) = '') and (Pos(#10, Previous.Text) > 0) then
+        Exit(Previous.Text);
+    end;
+    Result := sLineBreak + '    ';
+  end;
+
+  procedure SetProperty(const Group: IXMLNode; const Name, Value: string);
+  var
+    Node: IXMLNode;
+    InsertAt: Integer;
+    GroupIndent, PropertyIndent: string;
+  begin
+    for var I := Group.ChildNodes.Count - 1 downto 0 do begin
+      Node := Group.ChildNodes[I];
+      if (Node.NodeType <> ntElement) or (Node.NamespaceURI <> Group.NamespaceURI)
+          or not SameText(Node.LocalName, Name) then
+        Continue;
+      if VarToStr(Node.Attributes['Condition']) = '' then begin
+        if Node.Text <> Value then begin
+          Node.Text := Value;
+          Changed := True;
+        end;
+        Exit;
+      end;
+      Break;
+    end;
+
+    GroupIndent := IndentOf(Group);
+    PropertyIndent := GroupIndent + Copy(GroupIndent, LastDelimiter(#10, GroupIndent) + 1, MaxInt);
+    InsertAt := Group.ChildNodes.Count;
+    if (InsertAt > 0) and (Group.ChildNodes[InsertAt - 1].NodeType = ntText)
+        and (Trim(Group.ChildNodes[InsertAt - 1].Text) = '') then
+      Dec(InsertAt)
+    else
+      Group.ChildNodes.Add(Info.Document.CreateNode(GroupIndent, ntText));
+    Group.ChildNodes.Insert(InsertAt, Info.Document.CreateNode(PropertyIndent, ntText));
+    Group.AddChild(Name, InsertAt + 1).Text := Value;
+    Changed := True;
+  end;
+
+  procedure WriteProperty(const Name, Value, OldValue: string; const EffectiveNode: IXMLNode);
+  var
+    EffectiveIndex, InsertAt: Integer;
+  begin
+    if NativeGroup <> nil then
+      SetProperty(NativeGroup, Name, Value);
+    if Value = OldValue then
+      Exit;
+    EffectiveIndex := -1;
+    if EffectiveNode <> nil then
+      EffectiveIndex := Root.ChildNodes.IndexOf(EffectiveNode.ParentNode);
+    if (NativeGroup <> nil) and (EffectiveIndex <= NativeIndex) then
+      Exit;
+
+    // A later MSBuild property may hide the native Delphi setting.
+    if (CombinedGroup = nil) or (Root.ChildNodes.IndexOf(CombinedGroup) < EffectiveIndex) then begin
+      InsertAt := Root.ChildNodes.IndexOf(Info.LastGroup) + 1;
+      Root.ChildNodes.Insert(InsertAt, Info.Document.CreateNode(IndentOf(Info.LastGroup), ntText));
+      CombinedGroup := Root.AddChild('PropertyGroup', InsertAt + 1);
+      CombinedGroup.Attributes['Condition'] := CombinedCondition;
+    end;
+    SetProperty(CombinedGroup, Name, Value);
+  end;
+
 begin
   if (Pos('''', Info.Config) > 0) or (Pos('|', Info.Config) > 0)
       or ContainsStr(Info.Config, '$(') then
     raise EArgumentException.Create('Cannot write a DPROJ condition for configuration: ' + Info.Config);
-  Condition := '''$(Config)|$(Platform)''==''' + Info.Config + '|' + Info.Platform + '''';
+  CombinedCondition := '''$(Config)|$(Platform)''==''' + Info.Config + '|' + Info.Platform + '''';
 
-  if (Info.KeysNode <> nil) and
-      SameText(VarToStr(Info.KeysNode.ParentNode.Attributes['Condition']), Condition) and
-      (VarToStr(Info.KeysNode.Attributes['Condition']) = '') then begin
-    Info.KeysNode.Text := Keys;
-    Exit;
-  end;
-
+  Changed := False;
   Root := Info.Document.DocumentElement;
-  Index := Root.ChildNodes.IndexOf(Info.LastGroup) + 1;
-  GroupIndent := sLineBreak + '    ';
-  PropertyIndent := GroupIndent + '    ';
-  if Index > 1 then begin
-    Previous := Root.ChildNodes[Index - 2];
-    if (Previous.NodeType = ntText) and (Trim(Previous.Text) = '') and
-        (Pos(#10, Previous.Text) > 0) then begin
-      GroupIndent := Previous.Text;
-      PropertyIndent := GroupIndent + Copy(GroupIndent, LastDelimiter(#10, GroupIndent) + 1, MaxInt);
-    end;
+  NativeGroup := FindNativeVersionGroup(Info, Root);
+  NativeIndex := -1;
+  if NativeGroup <> nil then
+    NativeIndex := Root.ChildNodes.IndexOf(NativeGroup);
+  CombinedGroup := FindPropertyGroup(Root, CombinedCondition);
+
+  if (Keys <> Info.Keys) or ((ModuleVersion <> '') and (NativeGroup <> nil)) then
+    WriteProperty(KeysProperty, Keys, Info.Keys, Info.KeysNode);
+  if ModuleVersion <> '' then begin
+    var Parts := ModuleVersion.Split(['.']);
+    for var I := Low(ModuleVersionProperties) to High(ModuleVersionProperties) do
+      WriteProperty(ModuleVersionProperties[I], Parts[I], Info.ModuleParts[I], Info.ModuleNodes[I]);
   end;
-  Root.ChildNodes.Insert(Index, Info.Document.CreateNode(GroupIndent, ntText));
-  Group := Root.AddChild('PropertyGroup', Index + 1);
-  Group.Attributes['Condition'] := Condition;
-  Group.ChildNodes.Add(Info.Document.CreateNode(PropertyIndent, ntText));
-  Node := Group.AddChild(KeysProperty);
-  Node.Text := Keys;
-  Group.ChildNodes.Add(Info.Document.CreateNode(GroupIndent, ntText));
+  Result := Changed;
 end;
 
 function HasUTF8BOM(const Data: TBytes): Boolean;
@@ -378,7 +482,7 @@ end;
 function EditProjectVersions(const FileName, FileVersion, ProductVersion: string): TBytes;
 var
   Info: TProjectVersionInfo;
-  Keys: string;
+  Keys, NewFileVersion: string;
   Output: TBytesStream;
   Bytes: TBytes;
 begin
@@ -388,7 +492,8 @@ begin
     raise EArgumentException.Create('Windows version information is disabled in the active DPROJ configuration: ' + FileName);
   if Info.AutoGenerate and (FileVersion <> '') then
     raise EArgumentException.Create('The active DPROJ configuration generates FileVersion automatically: ' + FileName);
-  Keys := SetVersionKey(Info.Keys, 'FileVersion', DecimalVersion(FileVersion));
+  NewFileVersion := DecimalVersion(FileVersion);
+  Keys := SetVersionKey(Info.Keys, 'FileVersion', NewFileVersion);
   Keys := SetVersionKey(Keys, 'ProductVersion', DecimalVersion(ProductVersion));
   if (Trim(Info.Keys) = '') and (Trim(Keys) <> '') then begin
     if FileVersion = '' then
@@ -396,10 +501,8 @@ begin
     if ProductVersion = '' then
       Keys := SetVersionKey(Keys, 'ProductVersion', Info.ProductVersion);
   end;
-  if Keys = Info.Keys then
+  if not SetScopedVersion(Info, Keys, NewFileVersion) then
     Exit;
-
-  SetScopedKeys(Info, Keys);
   Output := TBytesStream.Create;
   try
     Info.Document.SaveToStream(Output);

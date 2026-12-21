@@ -2,13 +2,46 @@
 
 interface
 
+function ResolveDFMFile(const FileName: string): string;
 function ProcessDFM(const FileName, EncodingName: string; FormatFile: Boolean): Boolean;
 
 implementation
 
 uses
   System.Classes, System.SysUtils, System.IOUtils, Winapi.Windows,
-  DelphiCompileHelper.Installations;
+  DelphiCompileHelper.Installations, DelphiCompileHelper.SourceResources;
+
+function ResolveDFMFile(const FileName: string): string;
+var
+  SourceFile, UnitName, Name, Candidate: string;
+begin
+  SourceFile := ExpandFileName(FileName);
+  if not SameText(ExtractFileExt(SourceFile), '.pas') then
+    Exit(SourceFile);
+
+  UnitName := ChangeFileExt(ExtractFileName(SourceFile), '');
+  Result := '';
+  for var Resource in ReadSourceResourceDirectives(SourceFile, False) do begin
+    Name := Resource.Name;
+    if CharInSet(Name[1], ['''', '"']) then
+      Name := AnsiDequotedStr(Name, Name[1]);
+    if not SameText(ExtractFileExt(Name), '.dfm') then
+      Continue;
+    Name := StringReplace(Name, '*', UnitName, [rfReplaceAll]);
+    if not TPath.IsPathRooted(Name) then
+      Name := TPath.Combine(ExtractFilePath(SourceFile), Name);
+    Candidate := ExpandFileName(Name);
+    if (Result <> '') and not SameText(Result, Candidate) then
+      Fail(SourceFile + ' references multiple DFM files: ' + Result + ' and ' + Candidate
+        + '. Specify a .dfm file directly.', False);
+    Result := Candidate;
+  end;
+
+  if Result = '' then
+    Result := ChangeFileExt(SourceFile, '.dfm');
+  if not FileExists(Result) then
+    Fail(SourceFile + ': DFM file not found: ' + Result, False);
+end;
 
 procedure RequireEndOfDFM(Stream: TStream);
 begin
@@ -23,9 +56,10 @@ var
   Encoded: TBytes;
 begin
   Encoding := nil;
-  Offset := TEncoding.GetBufferEncoding(Data, Encoding, TEncoding.ANSI);
-  if (Offset = 0) and SameText(EncodingName, 'UTF8') then
-    Encoding := TEncoding.UTF8;
+  Offset := TEncoding.GetBufferEncoding(Data, Encoding, TEncoding.UTF8);
+  if (Offset = 0) and (SameText(EncodingName, 'ANSI')
+      or ((EncodingName = '') and not TEncoding.UTF8.IsBufferValid(Data))) then
+    Encoding := TEncoding.ANSI;
   DataSize := Length(Data) - Offset;
   Result := Encoding.GetString(Data, Offset, DataSize);
   if (Result = '') or (Pos(#0, Result) > 0) then

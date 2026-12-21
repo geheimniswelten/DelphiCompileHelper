@@ -599,75 +599,78 @@ end;
 
 function SelectTargets(Versions, Profiles, Architecture: string): TPackageTargets;
 var
-  VersionList, ProfileList: TArray<string>;
-  VersionFound, ProfileFound: TArray<Boolean>;
-  VersionMatch, ProfileMatch, Match: Boolean;
-  BaseName, Alias, Profile, Version: string;
-  Last: Integer;
+  ProfileList: TArray<string>;
+  ProfileFound, Selected: TArray<Boolean>;
+  CandidateIndices: TArray<Integer>;
+  UsesProfileList, FoundVersion, HasProfile, ProfileMatch, IsNewest, AnyVersion: Boolean;
+  Version, IDEArchitecture: string;
+  CandidateCount, LatestCompiler: Integer;
 begin
   Result := nil;
-  if Versions = '' then Versions := 'All';
-  if Profiles = '' then Profiles := 'BDS';
-  VersionList := Versions.Split([',']);
-  ProfileList := Profiles.Split([',']);
-  SetLength(VersionFound, Length(VersionList));
+  if Versions = '' then
+    Versions := 'All';
+  ProfileList := DelphiProfileList(Profiles);
   SetLength(ProfileFound, Length(ProfileList));
-  Last := Newest;
-  for var D in Delphis do begin
-    if D.App = '' then
-      Continue;
-    if (Architecture <> '') and (D.x64 <> SameText(Architecture, 'Win64')) then
-      Continue;
-    BaseName := D.Name;
-    if EndsText(':x64', BaseName) then
-      SetLength(BaseName, Length(BaseName) - 4);
-    if D.Profile <> '' then
-      SetLength(BaseName, Length(BaseName) - Length(D.Profile) - 1);
-    Alias := ReplaceText(BaseName, '.x', '');
-    VersionMatch := False;
-    for var i := 0 to High(VersionList) do begin
-      Version := Trim(VersionList[i]);
-      if Version = '' then
-        Fail('Empty Delphi version in -Versions.');
-      Match := SameText(Version, 'All') or SameText(Version, BaseName) or SameText(Version, Alias)
-        or SameText(Version, D.Name) or SameText(Version, ReplaceText(D.Name, '.x', ''))
-        or (D.x64 and (SameText(Version, BaseName + ':x64') or SameText(Version, Alias + ':x64')))
-        or (SameText(Version, 'Newest') and (Last >= 0) and (D.Compiler = Delphis[Last].Compiler));
-      if Match then begin
-        VersionMatch := True;
-        VersionFound[i] := True;
+  SetLength(Selected, Length(Delphis));
+  SetLength(CandidateIndices, Length(Delphis));
+  UsesProfileList := False;
+  for var Selector in Versions.Split([',']) do begin
+    Version := Trim(Selector);
+    if Version = '' then
+      Fail('Empty Delphi version in -Versions.');
+    IDEArchitecture := TakeIDEArchitecture(Version);
+    IsNewest := SameText(Version, 'Newest');
+    AnyVersion := IsNewest or SameText(Version, 'All');
+    FoundVersion := False;
+    CandidateCount := 0;
+    LatestCompiler := 0;
+    for var i := 0 to High(Delphis) do begin
+      var D := Delphis[i];
+      if (D.App = '') or ((Architecture <> '') and (D.X64 <> SameText(Architecture, 'Win64')))
+                   or ((IDEArchitecture <> '') and (D.X64 <> SameText(IDEArchitecture, 'x64'))) then
+        Continue;
+      HasProfile := False;
+      if not (AnyVersion or MatchesDelphiVersion(D, Version, HasProfile)) then
+        Continue;
+      FoundVersion := True;
+      ProfileMatch := HasProfile;
+      if not HasProfile then begin
+        UsesProfileList := True;
+        for var P := 0 to High(ProfileList) do
+          if SameText(ProfileList[P], 'All') or SameText(ProfileList[P], DelphiProfileName(D)) then begin
+            ProfileMatch := True;
+            ProfileFound[P] := True;
+          end;
+      end;
+      if ProfileMatch then begin
+        CandidateIndices[CandidateCount] := i;
+        Inc(CandidateCount);
+        LatestCompiler := Max(LatestCompiler, D.Compiler);
       end;
     end;
-    if not VersionMatch then
-      Continue;
-    Profile := D.Profile;
-    if Profile = '' then
-      Profile := 'BDS';
-    ProfileMatch := False;
-    for var i := 0 to High(ProfileList) do begin
-      if Trim(ProfileList[i]) = '' then
-        Fail('Empty registry profile in -Profiles.');
-      if SameText(Trim(ProfileList[i]), 'All') or SameText(Trim(ProfileList[i]), Profile) then begin
-        ProfileMatch := True;
-        ProfileFound[i] := True;
-      end;
+    if not FoundVersion then
+      Fail('Delphi version/architecture not installed: ' + Trim(Selector));
+    for var i := 0 to CandidateCount - 1 do begin
+      var Index := CandidateIndices[i];
+      if not IsNewest or (Delphis[Index].Compiler = LatestCompiler) then
+        Selected[Index] := True;
     end;
-    if not ProfileMatch then
-      Continue;
-    SetLength(Result, Length(Result) + 1);
-    Result[High(Result)].Name := D.Name;
-    Result[High(Result)].Key := D.Key;
-    Result[High(Result)].Compiler := D.Compiler;
-    Result[High(Result)].X64 := D.x64;
-    Result[High(Result)].App := D.App;
-    Result[High(Result)].Root := D.Root;
   end;
-  for var i := 0 to High(VersionList) do
-    if not VersionFound[i] then
-      Fail('Delphi version/architecture not installed: ' + Trim(VersionList[i]));
-  for var i := 0 to High(ProfileList) do
-    if not ProfileFound[i] then
-      Fail('Registry profile not found for the selected versions/architecture: ' + Trim(ProfileList[i]));
+  if UsesProfileList then
+    for var i := 0 to High(ProfileList) do
+      if not ProfileFound[i] then
+        Fail('Registry profile not found for the selected versions/architecture: ' + ProfileList[i]);
+  for var i := 0 to High(Delphis) do
+    if Selected[i] then begin
+      var D := Delphis[i];
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)].Name := D.Name;
+      Result[High(Result)].Key := D.Key;
+      Result[High(Result)].Compiler := D.Compiler;
+      Result[High(Result)].X64 := D.X64;
+      Result[High(Result)].App := D.App;
+      Result[High(Result)].Root := D.Root;
+    end;
   if Length(Result) = 0 then
     Fail('No Delphi installations match the package selection.');
 end;
@@ -882,9 +885,10 @@ begin
   WriteLn('Delphi catalog:  -List | -DetailList | -FullList');
   WriteLn('ProjectInfos:    -Configs | -Platforms | -ActiveConfig <projekt.dproj>');
   WriteLn('Start IDE:       -StartIDE <DelphiVersion> [IDE arguments ...]');
-  WriteLn('                 -StartIDE -Version|-Versions <DelphiVersion> [IDE arguments ...]');
+  WriteLn('                 -StartIDE [-Profile <name>] -Version|-Versions <DelphiVersion> [IDE arguments ...]');
   WriteLn('BuildProject:    -Compile [DelphiVersion] [-Platform|-P <Platform>] [-Config|-C <Config>] <project.dproj|group.groupproj> [...]');
-  WriteLn('                 Use a positional version, -Version or -Versions. Default: Newest.');
+  WriteLn('                 Select a version directly or with -Version/-Versions, and a profile with -Profile/-Profiles.');
+  WriteLn('                 Build defaults: Newest in BDS. A selector such as 13-Test includes its own profile.');
   WriteLn('                         -Make | -Compile | -Build | -Clean (Compile=Make)');
   WriteLn('                         ... = further MSBuild or, for direct builds, DCC arguments');
   WriteLn('                         -PARAM=VALUE can be separated by a space, =, or :.');
@@ -914,12 +918,14 @@ begin
   WriteLn('DFM input encoding is detected automatically. -Encoding ANSI|UTF8 can override text without BOM.');
   WriteLn;
   WriteLn('Packages: -Register [All|13,12] [-Profiles BDS,Test] [-P Win32|Win64] [-C Release] [-DryRun] <BPLs, patterns, or projects>');
-  WriteLn('Query:    -IsRegistered [All|13,12] [-Profiles All|BDS,Test] [-P Win32|Win64] <BPL names, paths, patterns, or projects>');
+  WriteLn('Query:    -IsRegistered [All|13,12] [-Profiles BDS,Test|All] [-P Win32|Win64] <BPL names, paths, patterns, or projects>');
   WriteLn('Remove:   -Unregister [All|13,12] [-Profiles BDS,Test] [-P Win32|Win64] [-DryRun] <BPL names, paths, patterns, or projects>');
   WriteLn('Package version lists can also be supplied with -Version or -Versions.');
   WriteLn('Build + register: -Compile [version] -Register [versions] [-Profiles BDS] <project> [MSBuild arguments]');
-  WriteLn('Package options precede the build project. Versions default to All compatible; registration profile defaults to BDS.');
-  WriteLn('Queries default to all existing profiles; full paths validate the BPL, bare names search the registry.');
+  WriteLn('Package versions default to All compatible. Bare selectors use -Profiles, defaulting to BDS.');
+  WriteLn('Use 13-Test to select that profile directly or -Profiles All to include all profiles for bare selectors.');
+  WriteLn('With build + register, profile options apply to the command they follow.');
+  WriteLn('For queries, full paths validate the BPL and bare names search the registry.');
   WriteLn('Registration takes effect on the next IDE start. -DryRun previews registry changes.');
   WriteLn('ExitCode: build process exit code unchanged; 1 = runtime/registration failure or query not found; 2 = invocation error.');
 end;
@@ -1038,15 +1044,22 @@ end;
 procedure StartIDE(Args: TStrings; Version: string);
 var
   Index, DelphiIndex: Integer;
-  Command: string;
+  Command, Name, Value, Profiles: string;
   Startup: TStartupInfo;
   ProcessInfo: TProcessInformation;
 begin
   Index := 0;
+  if (Version = '') and (Args.Count > 1) and StartsStr('-', Args[1]) then begin
+    SplitOption(Args[1], Name, Value);
+    if MatchStr(Name, ['profile', 'profiles', 'registryprofiles']) then begin
+      Inc(Index);
+      Profiles := OptionValue(Args, Index, Value);
+    end;
+  end;
   Version := RequiredCommandVersion(Args, Index, Version);
 
   LoadDelphis;
-  DelphiIndex := FindDelphi(Version);
+  DelphiIndex := FindDelphi(Version, Profiles);
   if DelphiIndex < 0 then
     Fail('Delphi installation not found: ' + Version);
   var D := Delphis[DelphiIndex];
@@ -1067,7 +1080,7 @@ function Main: DWORD;
 var
   Args, Extra, Configs, Platforms, Inputs, Specs, Files: TStringList;
   Mode, Option, Value, Version, &Platform, Config, ProjectFile, ActiveConfig, ActivePlatform, ProjectVersion: string;
-  Versions, Profiles, DFMEncoding, BplOutput: string;
+  Versions, Profiles, BuildProfiles, DFMEncoding, BplOutput: string;
   i, Index, Override: Integer;
   AfterRegister, DryRun, EnvironmentSwitch, BuildMode, GroupProject, IDEBuild, DirectSource, KeepCFG: Boolean;
   SelectingBuildVersion: Boolean;
@@ -1160,9 +1173,13 @@ begin
             Version := Value
           else
             Versions := Value;
-        end else if MatchStr(Option, ['profiles', 'profile', 'registryprofiles']) then
-          Profiles := OptionValue(Args, i, Value)
-        else if MatchStr(Option, ['platform', 'p']) then
+        end else if MatchStr(Option, ['profiles', 'profile', 'registryprofiles']) then begin
+          Value := OptionValue(Args, i, Value);
+          if SelectingBuildVersion or (Mode = 'syncenvfiles') then
+            BuildProfiles := Value
+          else
+            Profiles := Value;
+        end else if MatchStr(Option, ['platform', 'p']) then
           &Platform := OptionValue(Args, i, Value)
         else if MatchStr(Option, ['config', 'c']) then
           Config := OptionValue(Args, i, Value)
@@ -1206,6 +1223,11 @@ begin
     if Mode = '' then
       Fail('Command missing. Help: -Help');
     BuildMode := MatchStr(Mode, ['make', 'compile', 'build', 'clean']);
+    if (BuildMode or (Mode = 'syncenvfiles')) and not AfterRegister and (Profiles <> '') then begin
+      if BuildProfiles = '' then
+        BuildProfiles := Profiles;
+      Profiles := '';
+    end;
     if BuildMode and (Version = '') then begin
       if not AfterRegister and (Versions <> '') then begin
         Version := Versions;
@@ -1230,8 +1252,6 @@ begin
         Fail('-DryRun requires registration or deregistration.');
       &Platform := WindowsPlatform(&Platform);
       LoadDelphis;
-      if (Profiles = '') and (Mode = 'isregistered') then
-        Profiles := 'All';
       Targets := SelectTargets(Versions, Profiles, &Platform);
       Override := SingleCompiler(Targets, Versions);
       ResolvePackageInputs(Inputs, Specs, Targets, &Platform, Config, Mode = 'unregister');
@@ -1271,7 +1291,7 @@ begin
       if SameText(Version, 'Project') then
         Fail('-SyncEnvFiles requires an installed Delphi version or Newest.');
       LoadDelphis;
-      Index := FindDelphi(Version);
+      Index := FindDelphi(Version, BuildProfiles);
       if Index < 0 then
         Fail('Delphi installation not found: ' + Version);
       SyncEnvironmentOnly(Delphis[Index]);
@@ -1333,9 +1353,9 @@ begin
     end;
     LoadDelphis;
     if SameText(Version, 'Project') then
-      Index := ProjectDelphi(ProjectVersion)
+      Index := ProjectDelphi(ProjectVersion, BuildProfiles)
     else
-      Index := FindDelphi(Version);
+      Index := FindDelphi(Version, BuildProfiles);
     if Index < 0 then
       Fail('Delphi installation not found: ' + Version);
     BuildDelphi := Delphis[Index];

@@ -26,9 +26,13 @@ function  EnvironmentScript(const D: TDelphi): string;
 procedure LoadDelphis;
 function  DelphiEdition(const D: TDelphi): string;
 function  Newest: Integer;
-function  FindDelphi(Name: string): Integer;
+function  FindDelphi(Name: string; const Profiles: string = ''): Integer;
+function  DelphiProfileName(const D: TDelphi): string;
+function  DelphiProfileList(Value: string): TArray<string>;
+function  TakeIDEArchitecture(var Name: string): string;
+function  MatchesDelphiVersion(const D: TDelphi; const Name: string; out HasProfile: Boolean): Boolean;
 function  IsDelphiVersionList(const Value: string): Boolean;
-function  ProjectDelphi(ProjectVersion: string): Integer;
+function  ProjectDelphi(ProjectVersion: string; const Profiles: string = ''): Integer;
 
 implementation
 
@@ -408,27 +412,76 @@ begin
   end;
 end;
 
-function Newest: Integer;
+function DelphiProfileName(const D: TDelphi): string;
 begin
-  Result := -1;
-  for var i := 0 to High(Delphis) do
-    if Delphis[i].App <> '' then
-      if (Result < 0) or (Delphis[i].Compiler > Delphis[Result].Compiler) then
-        Result := i;
+  Result := IfThen(D.Profile = '', 'BDS', D.Profile);
 end;
 
-function FindDelphi(Name: string): Integer;
-var
-  Alias: string;
+function DelphiProfileList(Value: string): TArray<string>;
 begin
-  if SameText(Name, 'Newest') then
-    Exit(Newest);
-  for var i := 0 to High(Delphis) do begin
-    Alias := StringReplace(Delphis[i].Name, '.x', '', [rfIgnoreCase]);
-    if (Delphis[i].App <> '') and (SameText(Name, Delphis[i].Name) or SameText(Name, Alias)) then
-      Exit(i);
+  if Value = '' then
+    Value := 'BDS';
+  Result := Value.Split([',']);
+  for var i := 0 to High(Result) do begin
+    Result[i] := Trim(Result[i]);
+    if Result[i] = '' then
+      Fail('Empty registry profile in -Profiles.');
   end;
+end;
+
+function TakeIDEArchitecture(var Name: string): string;
+begin
+  Result := '';
+  if EndsText(':x64', Name) or EndsText(':x86', Name) then begin
+    Result := Copy(Name, Length(Name) - 2, 3);
+    SetLength(Name, Length(Name) - 4);
+  end;
+end;
+
+function MatchesDelphiVersion(const D: TDelphi; const Name: string; out HasProfile: Boolean): Boolean;
+var
+  VersionName, ShortName, Suffix: string;
+begin
+  VersionName := D.Name;
+  TakeIDEArchitecture(VersionName);
+  if D.Profile <> '' then
+    SetLength(VersionName, Length(VersionName) - Length(D.Profile) - 1);
+  ShortName := ReplaceText(VersionName, '.x', '');
+  Suffix := '-' + DelphiProfileName(D);
+  HasProfile := SameText(Name, VersionName + Suffix) or SameText(Name, ShortName + Suffix);
+  Result := HasProfile or SameText(Name, VersionName) or SameText(Name, ShortName);
+end;
+
+function FindDelphi(Name: string; const Profiles: string): Integer;
+var
+  RequestedProfiles: TArray<string>;
+  Architecture: string;
+  IsNewest, HasProfile: Boolean;
+begin
+  Name := Trim(Name);
+  Architecture := TakeIDEArchitecture(Name);
+  IsNewest := SameText(Name, 'Newest');
+  RequestedProfiles := DelphiProfileList(Profiles);
   Result := -1;
+  for var i := 0 to High(Delphis) do begin
+    var D := Delphis[i];
+    if (D.App = '') or ((Architecture <> '') and (D.X64 <> SameText(Architecture, 'x64'))) then
+      Continue;
+    HasProfile := False;
+    if not (IsNewest or MatchesDelphiVersion(D, Name, HasProfile)) then
+      Continue;
+    if not (HasProfile or MatchText('All', RequestedProfiles) or MatchText(DelphiProfileName(D), RequestedProfiles)) then
+      Continue;
+    if not IsNewest then
+      Exit(i);
+    if (Result < 0) or (D.Compiler > Delphis[Result].Compiler) then
+      Result := i;
+  end;
+end;
+
+function Newest: Integer;
+begin
+  Result := FindDelphi('Newest');
 end;
 
 function IsDelphiVersionList(const Value: string): Boolean;
@@ -469,10 +522,12 @@ begin
   Result := Max(0, Max(F.First - Code, Code - F.Last));
 end;
 
-function ProjectDelphi(ProjectVersion: string): Integer;
+function ProjectDelphi(ProjectVersion: string; const Profiles: string): Integer;
 var
   Code, NearestFormat, Distance, BestDistance: Integer;
+  RequestedProfiles: TArray<string>;
 begin
+  RequestedProfiles := DelphiProfileList(Profiles);
   Code := ProjectCode(ProjectVersion);
   NearestFormat := MaxInt;
   for var F in ProjectFormats do
@@ -480,7 +535,8 @@ begin
   Result := -1;
   BestDistance := MaxInt;
   for var i := 0 to High(Delphis) do
-    if (Delphis[i].App <> '') and (Delphis[i].Compiler >= 185) then begin
+    if (Delphis[i].App <> '') and (Delphis[i].Compiler >= 185) and
+      (MatchText('All', RequestedProfiles) or MatchText(DelphiProfileName(Delphis[i]), RequestedProfiles)) then begin
       Distance := MaxInt;
       for var F in ProjectFormats do
         if FormatDistance(Code, F) = NearestFormat then

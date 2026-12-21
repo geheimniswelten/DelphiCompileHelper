@@ -67,7 +67,7 @@ PowerShell-Beispiele aus dem Verzeichnis der EXE; Projektpfad, Plattform und Kon
 $LASTEXITCODE
 ```
 
-- `Project` wählt anhand der gespeicherten `ProjectVersion` die nächstpassende installierte Delphi-Version. `Newest` ist die Vorgabe, wenn keine Version angegeben ist. `-Build 13`, `-Build -Version 13` und `-Build -Versions=13` wählen dieselbe IDE. Für eine feste Auswahl einen Namen aus `-List` verwenden, etwa `13.x`.
+- `Project` wählt anhand der gespeicherten `ProjectVersion` die nächstpassende installierte Delphi-Version. `Newest` ist die Vorgabe, wenn keine Version angegeben ist. Ohne Profilangabe wird im Standardprofil `BDS` gesucht. `-Build -Profile Test` verwendet die neueste Installation im Profil `Test`. `-Build 13 -Profile Test` und `-Build 13-Test` wählen Delphi 13 im Profil `Test`. Für eine feste Auswahl einen Namen aus `-List` verwenden, etwa `13.x`.
 - `-P`/`-Platform` bestimmt die Zielplattform, `-C`/`-Config` die Build-Konfiguration. Ohne diese Angaben gelten die gespeicherten DPROJ-Vorgaben. Verfügbare Werte vorher mit `-Platforms` und `-Configs` abfragen.
 - Helper-Optionen stehen **vor** der Projektdatei. Bei einem MSBuild-Build gehen alle Argumente **danach** unverändert an MSBuild. Damit lassen sich Werte für einen Testbuild gezielt per `/p:` überschreiben, etwa für einen separaten Ausgabeordner. Für einen vollständigen Build `-Build` verwenden. Pfade mit Leerzeichen in Anführungszeichen setzen.
 - Bei `.dpr` oder `.dpk` hat die gleichnamige `.dproj` Vorrang. Fehlt sie, verwendet der Helper für Win32 oder Win64 direkt DCC.
@@ -97,7 +97,7 @@ DelphiCompileHelper.exe -StartIDE -Version 13 "C:\Meine Projekte\App.dproj"
 DelphiCompileHelper.exe -StartIDE 13-Test -np "App.dproj"
 ```
 
-`-StartIDE` verwendet die Versions- und Profilnamen aus `-List`, einschließlich `Newest` und Varianten wie `13:x64`. Alle Argumente nach der Versionsangabe werden in derselben Reihenfolge an die IDE übergeben. Relative Projektpfade beziehen sich auf das Arbeitsverzeichnis des Aufrufs. Der Helper kehrt nach dem Start sofort zurück.
+`-StartIDE` verwendet die Versions- und Profilnamen aus `-List`, einschließlich `Newest` und Varianten wie `13:x64`. Eine separate Angabe wie `-Profile Test` steht vor der Versionsangabe. Alle Argumente nach der Versionsangabe werden in derselben Reihenfolge an die IDE übergeben. Relative Projektpfade beziehen sich auf das Arbeitsverzeichnis des Aufrufs. Der Helper kehrt nach dem Start sofort zurück.
 
 ## MSBuild-Umgebung synchronisieren
 
@@ -144,7 +144,7 @@ Die Eingabekodierung wird automatisch erkannt. Ohne BOM prüft der Helper auf g�
 .\DelphiCompileHelper.exe -Unregister -Versions 13 -Profiles BDS -DryRun "Design?*.bpl"
 ```
 
-`-Register 13`, `-Register -Version 13` und `-Register -Versions=13` sind gleichwertig. Versions- und Profillisten sind kommasepariert. Ohne Versionsangabe gilt `All` kompatible IDEs. Profile: Default `BDS`, bei Abfragen Default `All`. BPL-Architektur und Compiler-Version werden aus der Datei gelesen; kein Versionssuffix im Dateinamen erforderlich. Unterschiedliche Delphi-Versionen benötigen jeweils passend kompilierte BPLs. Die Registrierung und die Oberfläche berücksichtigen auch erst zur Laufzeit erkannte neuere Delphi-Versionen aus `-List`; ein neuer fester Katalogeintrag ist dafür nicht nötig. Das setzt die bisherigen Registry- und BPL-Formatkonventionen voraus. `-P Win32`/`Win64` begrenzt die IDE-Architektur. Nach dem Kompilieren nur bei Erfolg registrieren; alle Helper-Optionen stehen vor der Projektdatei.
+`-Register 13`, `-Register -Version 13` und `-Register -Versions=13` sind gleichwertig. Versions- und Profillisten sind kommasepariert. Ohne Versionsangabe gilt `All` für alle kompatiblen IDE-Versionen. Ohne Profilangabe gilt `BDS`, auch bei `-IsRegistered`. `13-Test` legt das Profil direkt fest. `-Profile Test` ergänzt eine Versionsangabe ohne Profilzusatz. Mit `-Profiles All` werden für solche Versionsangaben alle Profile berücksichtigt. BPL-Architektur und Compiler-Version werden aus der Datei gelesen; kein Versionssuffix im Dateinamen erforderlich. Unterschiedliche Delphi-Versionen benötigen jeweils passend kompilierte BPLs. Die Registrierung und die Oberfläche berücksichtigen auch erst zur Laufzeit erkannte neuere Delphi-Versionen aus `-List`; ein neuer fester Katalogeintrag ist dafür nicht nötig. Das setzt die bisherigen Registry- und BPL-Formatkonventionen voraus. `-P Win32`/`Win64` begrenzt die IDE-Architektur. Nach dem Kompilieren nur bei Erfolg registrieren; alle Helper-Optionen stehen vor der Projektdatei.
 
 Ein reiner Dateiname oder Dateinamenmuster sucht nur in der Registry. Ein vollständiger/relativer Pfad prüft zusätzlich die vorhandene BPL. Projektaufrufe prüfen kompatible DesignTime-BPLs im MSBuild-ausgewerteten Package-Ausgabeverzeichnis. `-Unregister` ignoriert den Pfad und entfernt passende Registry-Einträge, auch wenn die BPL fehlt; Dateien werden nicht gelöscht. Änderungen gelten beim nächsten IDE-Start.
 

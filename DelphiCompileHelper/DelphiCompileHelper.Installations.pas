@@ -5,6 +5,9 @@ interface
 uses
   System.Classes;
 
+const
+  DefaultDelphiVersion = 'Newest';
+
 type
   TDelphi = record
     Compiler: Integer;
@@ -24,6 +27,7 @@ function  RegText(Key, Value: string; ExistingFile: Boolean=False): string;
 procedure RegKeys(Key: string; Names: TStrings; Values: Boolean=False);
 function  EnvironmentScript(const D: TDelphi): string;
 procedure LoadDelphis;
+function  CompareDelphiVersions(const Left, Right: TDelphi): Integer;
 function  DelphiEdition(const D: TDelphi): string;
 function  Newest: Integer;
 function  FindDelphi(Name: string; const Profiles: string = ''): Integer;
@@ -45,7 +49,7 @@ type
     IDE, Name, Marketing, Key: string;
   end;
   TProjectFormat = record
-    Compiler, First, Last: Integer; // ProjectVersion encoded as major * 1000 + minor.
+    Compiler, First, Last: Integer;  // ProjectVersion encoded as major * 1000 + minor.
   end;
 
 
@@ -315,6 +319,13 @@ begin
     Result := Major * 10 + Minor;
 end;
 
+function CompareDelphiVersions(const Left, Right: TDelphi): Integer;
+begin
+  Result := CompareValue(Left.Compiler, Right.Compiler);
+  if Result = 0 then
+    Result := CompareValue(IDECode(Left.IDE), IDECode(Right.IDE));
+end;
+
 function LatestKnownCompiler: Integer;
 begin
   Result := 0;
@@ -460,7 +471,7 @@ var
 begin
   Name := Trim(Name);
   Architecture := TakeIDEArchitecture(Name);
-  IsNewest := SameText(Name, 'Newest');
+  IsNewest := SameText(Name, DefaultDelphiVersion);
   RequestedProfiles := DelphiProfileList(Profiles);
   Result := -1;
   for var i := 0 to High(Delphis) do begin
@@ -474,14 +485,14 @@ begin
       Continue;
     if not IsNewest then
       Exit(i);
-    if (Result < 0) or (D.Compiler > Delphis[Result].Compiler) then
+    if (Result < 0) or (CompareDelphiVersions(D, Delphis[Result]) > 0) then
       Result := i;
   end;
 end;
 
 function Newest: Integer;
 begin
-  Result := FindDelphi('Newest');
+  Result := FindDelphi(DefaultDelphiVersion);
 end;
 
 function IsDelphiVersionList(const Value: string): Boolean;
@@ -535,13 +546,12 @@ begin
   Result := -1;
   BestDistance := MaxInt;
   for var i := 0 to High(Delphis) do
-    if (Delphis[i].App <> '') and (Delphis[i].Compiler >= 185) and
-      (MatchText('All', RequestedProfiles) or MatchText(DelphiProfileName(Delphis[i]), RequestedProfiles)) then begin
+    if (Delphis[i].App <> '') and (Delphis[i].Compiler >= 185) and (MatchText('All', RequestedProfiles) or MatchText(DelphiProfileName(Delphis[i]), RequestedProfiles)) then begin
       Distance := MaxInt;
       for var F in ProjectFormats do
         if FormatDistance(Code, F) = NearestFormat then
           Distance := Min(Distance, Abs(Delphis[i].Compiler - F.Compiler));
-      if (Distance < BestDistance) or ((Distance = BestDistance) and ((Result < 0) or (Delphis[i].Compiler > Delphis[Result].Compiler))) then begin
+      if (Distance < BestDistance) or ((Distance = BestDistance) and ((Result < 0) or (CompareDelphiVersions(Delphis[i], Delphis[Result]) > 0))) then begin
         Result := i;
         BestDistance := Distance;
       end;

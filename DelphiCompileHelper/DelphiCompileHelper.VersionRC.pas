@@ -35,7 +35,8 @@ function LoadRCText(const Data: TBytes; out Encoding: TEncoding; out Prefix: Int
       Result := (Length(Encoded) = Length(Data) - Prefix)
         and ((Length(Encoded) = 0) or CompareMem(PByte(Data) + Prefix, Pointer(Encoded), Length(Encoded)));
     except
-      on EEncodingError do Result := False;
+      on EEncodingError do
+        Result := False;
     end;
   end;
 
@@ -69,13 +70,17 @@ begin
         Inc(I)
       else if Source[I] = '#' then begin
         repeat
-          while (I <= Length(Source)) and not CharInSet(Source[I], [#13, #10]) do Inc(I);
+          while (I <= Length(Source)) and not CharInSet(Source[I], [#13, #10]) do
+            Inc(I);
           EndPos := I;
-          if (I <= Length(Source)) and (Source[I] = #13) then Inc(I);
-          if (I <= Length(Source)) and (Source[I] = #10) then Inc(I);
+          if (I <= Length(Source)) and (Source[I] = #13) then
+            Inc(I);
+          if (I <= Length(Source)) and (Source[I] = #10) then
+            Inc(I);
         until (I > Length(Source)) or (Source[EndPos - 1] <> '\');
       end else if Copy(Source, I, 2) = '//' then begin
-        while (I <= Length(Source)) and not CharInSet(Source[I], [#13, #10]) do Inc(I);
+        while (I <= Length(Source)) and not CharInSet(Source[I], [#13, #10]) do
+          Inc(I);
       end else if Copy(Source, I, 2) = '/*' then begin
         I := Pos('*/', Source, I + 2);
         if I = 0 then
@@ -86,14 +91,17 @@ begin
         if Source[I] = '"' then begin
           Inc(I);
           while (I <= Length(Source)) and (Source[I] <> '"') do begin
-            if Source[I] = '\' then Inc(I);
+            if Source[I] = '\' then
+              Inc(I);
             Inc(I);
           end;
           if I > Length(Source) then
             raise EArgumentException.Create('Unterminated RC string.');
           Inc(I);
         end else if IsWordChar(Source[I]) then begin
-          repeat Inc(I) until (I > Length(Source)) or not IsWordChar(Source[I]);
+          repeat  
+            Inc(I);
+          until (I > Length(Source)) or not IsWordChar(Source[I]);
         end else
           Inc(I);
         Token.Len := I - Token.Start;
@@ -155,7 +163,8 @@ var
       Values[Count] := Number;
       Inc(Count);
       Inc(I);
-      if not IsToken(I, ',') then Break;
+      if not IsToken(I, ',') then 
+        Break;
       Inc(I);
     until False;
     if (I >= Length(Tokens)) or not MatchText(Tokens[I].Text, ['FILEVERSION', 'PRODUCTVERSION',
@@ -163,7 +172,8 @@ var
         'CHARACTERISTICS', 'VERSION', 'BEGIN', '{']) then
       raise EArgumentException.Create('Expected literal RC ' + FieldName + ' version numbers.');
     Version := Format('%d.%d.%d.%d', [Values[0], Values[1], Values[2], Values[3]]);
-    if Requested = '' then Exit;
+    if Requested = '' then 
+      Exit;
     Parts := Requested.Split(['.']);
     for J := 0 to Count - 1 do begin
       Replacement := IntToStr(StrToInt(Parts[J]));
@@ -174,8 +184,7 @@ var
     end;
   end;
 
-  procedure MergeVersion(var Combined: string; const Current, FieldName: string;
-    var Found, Missing: Boolean);
+  procedure MergeVersion(var Combined: string; const Current, FieldName: string; var Found, Missing: Boolean);
   begin
     if Current = '' then begin
       Missing := True;
@@ -198,15 +207,18 @@ var
       Requested := NewProductVersion
     else
       Exit;
-    if Requested = '' then Exit;
+    if Requested = '' then 
+      Exit;
     ValueIndex := I + 3;
-    if IsToken(ValueIndex, 'L') then Inc(ValueIndex);
+    if IsToken(ValueIndex, 'L') then 
+      Inc(ValueIndex);
     if not IsToken(I + 2, ',') or not IsQuoted(ValueIndex) or (ValueIndex + 1 >= Length(Tokens))
         or not MatchText(Tokens[ValueIndex + 1].Text, ['VALUE', 'BLOCK', 'END', '}']) then
       raise EArgumentException.Create('Expected a single literal RC ' + Tokens[I + 1].Text + ' string.');
     Literal := Tokens[ValueIndex].Text;
     Suffix := '';
-    if EndsStr('\0"', Literal) then Suffix := '\0';
+    if EndsStr('\0"', Literal) then 
+      Suffix := '\0';
     ReplaceToken(ValueIndex, '"' + Requested + Suffix + '"');
   end;
 
@@ -298,3 +310,4 @@ begin
 end;
 
 end.
+

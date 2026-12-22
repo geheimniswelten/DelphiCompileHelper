@@ -7,7 +7,7 @@ uses
 
 type
   TPackageTarget = record
-    Name, Key, App, Root: string;
+    Name, IDE, Key, App, Root: string;
     Compiler: Integer;
     X64: Boolean;
   end;
@@ -257,7 +257,7 @@ begin
   Result := Default(TImageRange);
   if FResourceTree.Size = 0 then
     Exit;
-  Offset := ResourceEntry(0, 10, '', True); // RT_RCDATA
+  Offset := ResourceEntry(0, 10, '', True);  // RT_RCDATA
   if Offset < 0 then
     Exit;
   Offset := ResourceEntry(Offset, 0, Name, True);
@@ -386,10 +386,11 @@ begin
       Inc(Stop);
     SearchFrom := Stop + 1;
     Dot := System.AnsiStrings.PosEx('.', ImageText, VersionStart);
-    if (Dot > VersionStart) and (Dot < Stop - 1) and
-      TryStrToInt(string(Copy(ImageText, VersionStart, Dot - VersionStart)), Major) and
-      TryStrToInt(string(Copy(ImageText, Dot + 1, Stop - Dot - 1)), Minor) and
-      (Major >= 9) and (Major <= (MaxInt - 9) div 10) and (Minor in [0..9]) then begin
+    if (Dot > VersionStart) and (Dot < Stop - 1)
+      and TryStrToInt(string(Copy(ImageText, VersionStart, Dot - VersionStart)), Major)
+      and TryStrToInt(string(Copy(ImageText, Dot + 1, Stop - Dot - 1)), Minor)
+      and (Major >= 9) and (Major <= (MaxInt - 9) div 10) and (Minor in [0..9])
+    then begin
       if (Result <> 0) and (Result <> Major * 10 + Minor) then
         Invalid('Conflicting Delphi compiler identification strings.');
       Result := Major * 10 + Minor;
@@ -543,7 +544,7 @@ begin
             FindClose(Search);
           end;
         ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_NO_MORE_FILES:
-          ; // No files match this pattern.
+          ;  // No files match this pattern.
         else
           RaiseLastOSError(Code, Path);
       end;
@@ -556,13 +557,13 @@ begin
   end;
 end;
 
-procedure ResolveCompiler(var Info: TPackageInfo; Override: Integer);
+procedure ResolveCompiler(var Info: TPackageInfo; &Override: Integer);
 begin
-  if Override = 0 then
+  if &Override = 0 then
     Exit;
-  if (Info.Compiler <> 0) and (Info.Compiler <> Override) then
-    FailWithExit(Format('%s was compiled with Delphi compiler %d, which does not match %d.', [Info.FileName, Info.Compiler, Override]), HelperNoMatch);
-  Info.Compiler := Override;
+  if (Info.Compiler <> 0) and (Info.Compiler <> &Override) then
+    FailWithExit(Format('%s was compiled with Delphi compiler %d, which does not match %d.', [Info.FileName, Info.Compiler, &Override]), HelperNoMatch);
+  Info.Compiler := &Override;
 end;
 
 function PackageSubKey(const Target: TPackageTarget; const Name: string): string;
@@ -611,8 +612,8 @@ var
   Path: string;
 begin
   Path := InstallerPath(ValueName, Target);
-  Result := (Path <> '') and not StartsStr('$(', Path) and
-    (TPath.IsPathRooted(Path)) and SameText(ExpandFileName(Path), FileName);
+  Result := (Path <> '') and not StartsStr('$(', Path)
+    and (TPath.IsPathRooted(Path)) and SameText(ExpandFileName(Path), FileName);
 end;
 
 function RegistryValues(const Key: string; Names: TStrings): Boolean;
@@ -886,7 +887,7 @@ var
   Item: TRegistration;
   Info: TPackageInfo;
   Found: Boolean;
-  Key, ValueName: string;
+  Key, ValueName, MatchedIDE: string;
 begin
   if Length(Targets) = 0 then
     FailWithExit('No matching installed IDEs.', HelperIDENotFound);
@@ -910,13 +911,20 @@ begin
         raise EArgumentException.CreateFmt('Cannot determine the Delphi compiler for %s. Select one Delphi version explicitly.',
           [Info.FileName]);
       Found := False;
+      MatchedIDE := '';
       for var Target in Targets do
         if IsCompatible(Target, Info) then begin
+          if Target.IDE <> '' then begin
+            if (MatchedIDE <> '') and (MatchedIDE <> Target.IDE) then
+              FailWithExit(Format('%s matches multiple Delphi IDE versions (%s and %s). Select one Delphi version with -Version.',
+                [Info.FileName, MatchedIDE, Target.IDE]), HelperError);
+            MatchedIDE := Target.IDE;
+          end;
           SelectRegistrationEntry(Target, Info, RegistryKind, Force, Key, ValueName);
           for var Pending in Plan do
-            if SameText(Pending.Target.Key, Target.Key) and (Pending.Target.X64 = Target.X64) and
-              SameText(PackageBaseName(Pending.Info.FileName), PackageBaseName(Info.FileName)) and
-              not SameText(Pending.Info.FileName, Info.FileName) then
+            if SameText(Pending.Target.Key, Target.Key) and (Pending.Target.X64 = Target.X64)
+                and SameText(PackageBaseName(Pending.Info.FileName), PackageBaseName(Info.FileName))
+                and not SameText(Pending.Info.FileName, Info.FileName) then
               raise EArgumentException.CreateFmt('%s cannot register both %s and %s.',
                 [Target.Name, Pending.Info.FileName, Info.FileName]);
           Item.Target := Target;
@@ -970,8 +978,7 @@ begin
   Star := 0;
   Backtrack := 0;
   while NameIndex <= Length(Name) do begin
-    if (PatternIndex <= Length(Pattern)) and
-      ((Pattern[PatternIndex] = '?') or (Pattern[PatternIndex] = Name[NameIndex])) then begin
+    if (PatternIndex <= Length(Pattern)) and ((Pattern[PatternIndex] = '?') or (Pattern[PatternIndex] = Name[NameIndex])) then begin
       Inc(PatternIndex);
       Inc(NameIndex);
     end else if (PatternIndex <= Length(Pattern)) and (Pattern[PatternIndex] = '*') then begin

@@ -26,22 +26,30 @@ begin
     Name := Resource.Name;
     if CharInSet(Name[1], ['''', '"']) then
       Name := AnsiDequotedStr(Name, Name[1]);
-    if not SameText(ExtractFileExt(Name), '.dfm') then
+    if not MatchText(ExtractFileExt(Name), ['.dfm', '.fmx']) then
       Continue;
     Name := StringReplace(Name, '*', UnitName, [rfReplaceAll]);
     if not TPath.IsPathRooted(Name) then
       Name := TPath.Combine(ExtractFilePath(SourceFile), Name);
     Candidate := ExpandFileName(Name);
     if (Result <> '') and not SameText(Result, Candidate) then
-      Fail(SourceFile + ' references multiple DFM files: ' + Result + ' and ' + Candidate
-        + '. Specify a .dfm file directly.', False);
+      Fail(SourceFile + ' references multiple form files: ' + Result + ' and ' + Candidate
+        + '. Specify the .dfm or .fmx file directly.', False);
     Result := Candidate;
   end;
 
-  if Result = '' then
-    Result := ChangeFileExt(SourceFile, '.dfm');
+  if Result <> '' then begin
+    if not InputFileExists(Result) then
+      FailWithExit(SourceFile + ': Form file not found: ' + Result, HelperInputNotFound);
+    Exit;
+  end;
+
+  Candidate := ChangeFileExt(SourceFile, '.dfm');
+  if InputFileExists(Candidate) then
+    Exit(Candidate);
+  Result := ChangeFileExt(SourceFile, '.fmx');
   if not InputFileExists(Result) then
-    FailWithExit(SourceFile + ': DFM file not found: ' + Result, HelperInputNotFound);
+    FailWithExit(SourceFile + ': No form file found: ' + Candidate + ' or ' + Result, HelperInputNotFound);
 end;
 
 procedure RequireEndOfDFM(Stream: TStream);
@@ -64,7 +72,7 @@ begin
   DataSize := Length(Data) - Offset;
   Result := Encoding.GetString(Data, Offset, DataSize);
   if (Result = '') or ContainsStr(Result, #0) then
-    Fail('Expected DFM text without embedded NUL characters.', False);
+    Fail('Expected form text without embedded NUL characters.', False);
   Encoded := Encoding.GetBytes(Result);
   if (Length(Encoded) <> DataSize) or not CompareMem(Pointer(Encoded), @Data[Offset], DataSize) then
     Fail('Input cannot be decoded without loss using ' + Encoding.EncodingName + '.', False);
@@ -151,7 +159,7 @@ var
       ByteCount := ByteCount * SizeOf(WideChar);
     StringStart := Reader.Position;
     if (ByteCount < 0) or (ByteCount > Input.Size - StringStart) then
-      Fail('Invalid length in binary DFM.', False);
+      Fail('Invalid length in the binary form.', False);
     ValueEnd := StringStart + NativeInt(ByteCount);
     Reader.Position := ValueEnd;
 
@@ -163,7 +171,7 @@ var
         Value := TEncoding.ANSI.GetString(Data, StringStart, Count);
         Encoded := TEncoding.ANSI.GetBytes(Value);
         if (Length(Encoded) <> Count) or not CompareMem(Pointer(Encoded), @Data[StringStart], Count) then
-          Fail('A legacy binary DFM string cannot be decoded using the Windows ANSI code page.', False);
+          Fail('A legacy binary form string cannot be decoded using the Windows ANSI code page.', False);
         CopyThrough(ValueStart);
         Writer.WriteString(Value);
         Copied := ValueEnd;
@@ -219,7 +227,7 @@ var
     ChildPosition := 0;
     Reader.ReadPrefix(Flags, ChildPosition);
     if Reader.ReadStr = '' then
-      Fail('Component class is missing in binary DFM.', False);
+      Fail('Component class is missing in the binary form.', False);
     Reader.ReadStr;
     ReadProperties;
     while not Reader.EndOfList do
@@ -267,12 +275,12 @@ begin
     Text.SaveToFile(TempFile);
     Current := TFile.ReadAllBytes(FileName);
     if (Length(Current) <> Length(Original)) or not CompareMem(Pointer(Current), Pointer(Original), Length(Original)) then
-      Fail('DFM file changed during formatting.', False);
+      Fail('Form file changed during formatting.', False);
     if not ReplaceFile(PChar(FileName), PChar(TempFile), PChar(BackupFile), 0, nil, nil) then begin
       Error := GetLastError;
       if TFile.Exists(BackupFile) then
         if not MoveFileEx(PChar(BackupFile), PChar(FileName), MOVEFILE_WRITE_THROUGH) then
-          Fail('Cannot restore DFM after replacement failed. The original is at ' + BackupFile + '.', False);
+          Fail('Cannot restore the form file after replacement failed. The original is at ' + BackupFile + '.', False);
       RaiseLastOSError(Error);
     end;
     System.SysUtils.DeleteFile(BackupFile);

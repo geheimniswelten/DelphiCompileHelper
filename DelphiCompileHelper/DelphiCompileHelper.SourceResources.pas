@@ -8,8 +8,7 @@ type
     SourceName: string;
   end;
 
-function ReadSourceResourceDirectives(const SourceFile: string;
-  SkipConditional: Boolean): TArray<TSourceResourceDirective>;
+function ReadSourceResourceDirectives(const SourceFile: string; SkipConditional: Boolean): TArray<TSourceResourceDirective>;
 
 implementation
 
@@ -17,13 +16,11 @@ uses
   System.Generics.Collections, System.IOUtils, System.RegularExpressions, System.StrUtils,
   System.SysUtils;
 
-function ReadSourceResourceDirectives(const SourceFile: string;
-  SkipConditional: Boolean): TArray<TSourceResourceDirective>;
+function ReadSourceResourceDirectives(const SourceFile: string; SkipConditional: Boolean): TArray<TSourceResourceDirective>;
 const
   PascalToken = '''(?:''''|[^''])*''|//[^\r\n]*|\{[^}]*\}|\(\*[\s\S]*?\*\)';
   ResourceName = '(?:''(?:''''|[^''])*''|"[^"]*"|[^\s]+)';
-  ResourceDirective = '\A\s*(?:R|RESOURCE)\s+(' + ResourceName
-    + ')(?:\s+(' + ResourceName + '))?\s*\z';
+  ResourceDirective = '\A\s*(?:R|RESOURCE)\s+(' + ResourceName + ')(?:\s+(' + ResourceName + '))?\s*\z';
 var
   Resources: TList<TSourceResourceDirective>;
   Resource: TSourceResourceDirective;
@@ -48,7 +45,8 @@ begin
           Continue;
         end;
         if TRegEx.IsMatch(Directive, '\A\s*(?:ENDIF|IFEND)\b', [roIgnoreCase]) then begin
-          if Depth > 0 then Dec(Depth);
+          if Depth > 0 then
+            Dec(Depth);
           Continue;
         end;
         if Depth > 0 then
@@ -71,3 +69,4 @@ begin
 end;
 
 end.
+

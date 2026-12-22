@@ -3,13 +3,13 @@
 {$R *.res}
 
 uses
-  Winapi.Windows, Winapi.ActiveX, System.SysUtils,
-  Vcl.Forms,
-  RegisterMain in 'RegisterMain.pas',
+  Winapi.Windows, Winapi.ActiveX, System.SysUtils, Vcl.Forms,
   DelphiCompileHelper.ExitCodes in '..\DelphiCompileHelper\DelphiCompileHelper.ExitCodes.pas',
   DelphiCompileHelper.Installations in '..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas',
   DelphiCompileHelper.Packages in '..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas',
-  DelphiCompileHelper.Version in '..\DelphiCompileHelper\DelphiCompileHelper.Version.pas';
+  DelphiCompileHelper.Version in '..\DelphiCompileHelper\DelphiCompileHelper.Version.pas',
+  RegisterModel in 'RegisterModel.pas',
+  RegisterMain in 'RegisterMain.pas';
 
 function HasStandardStream(Kind: DWORD): Boolean;
 begin
@@ -34,7 +34,8 @@ begin
       CloseFile(Destination);
     end;
   except
-    on E: EInOutError do ExitCode := HelperError;
+    on E: EInOutError do
+      ExitCode := HelperError;
   end;
 end;
 
@@ -80,9 +81,12 @@ begin
       RegisterForm.Caption := RegisterForm.Caption + ' ' + HelperVersion;
       Application.Run;
     finally
-      if Succeeded(COMResult) then CoUninitialize;
+      if Succeeded(COMResult) then
+        CoUninitialize;
     end;
   except
-    on E: Exception do ReportStartupError(E);
+    on E: Exception do
+      ReportStartupError(E);
   end;
 end.
+

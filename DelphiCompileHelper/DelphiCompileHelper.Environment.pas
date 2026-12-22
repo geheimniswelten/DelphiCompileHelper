@@ -48,8 +48,8 @@ type
 
 function PathComponent(const Value: string): string;
 begin
-  if (Value = '') or (Value.Trim <> Value) or Value.EndsWith('.') or
-    (TPath.GetFileName(Value) <> Value) or not TPath.HasValidFileNameChars(Value, False) then
+  if (Value = '') or (Value.Trim <> Value) or Value.EndsWith('.')
+    or (TPath.GetFileName(Value) <> Value) or not TPath.HasValidFileNameChars(Value, False) then
     Fail('Invalid Delphi profile or product version in the environment.', False);
   Result := Value;
 end;
@@ -287,8 +287,7 @@ begin
   Result := nil;
   for var Index := 0 to Root.ChildNodes.Count - 1 do begin
     Node := Root.ChildNodes[Index];
-    if IsElement(Root, Node, 'PropertyGroup') and
-      SameText(NormalizeCondition(VarToStr(Node.Attributes['Condition'])), Condition) then
+    if IsElement(Root, Node, 'PropertyGroup') and SameText(NormalizeCondition(VarToStr(Node.Attributes['Condition'])), Condition) then
     begin
       Result := Node;
       if Condition = '' then
@@ -552,22 +551,21 @@ begin
       Personality := 'Environment.Personality.12';
       Extension := '<Environment.Personality/>';
     end;
-    XML := '<Project xmlns="' + MSBuildNamespace + '">' + sLineBreak +
-      '    <ProjectExtensions>' + sLineBreak +
-      '        <Borland.Personality>' + Personality + '</Borland.Personality>' + sLineBreak +
-      '        <Borland.ProjectType/>' + sLineBreak +
-      '        <BorlandProject>' + Extension + '</BorlandProject>' + sLineBreak +
-      '        <ProjectFileVersion>12</ProjectFileVersion>' + sLineBreak +
-      '    </ProjectExtensions>' + sLineBreak +
-      '</Project>';
+    XML := '<Project xmlns="' + MSBuildNamespace + '">' + sLineBreak
+      + '    <ProjectExtensions>' + sLineBreak
+      + '        <Borland.Personality>' + Personality + '</Borland.Personality>' + sLineBreak
+      + '        <Borland.ProjectType/>' + sLineBreak
+      + '        <BorlandProject>' + Extension + '</BorlandProject>' + sLineBreak
+      + '        <ProjectFileVersion>12</ProjectFileVersion>' + sLineBreak
+      + '    </ProjectExtensions>' + sLineBreak
+      + '</Project>';
     &Export.Document.LoadFromXML(XML);
     &Export.Changed := True;
     &Export.UTF8BOM := True;
   end;
 
   Root := Export.Document.DocumentElement;
-  if (Root = nil) or (Root.LocalName <> 'Project') or
-    ((Root.NamespaceURI <> MSBuildNamespace) and (Root.NamespaceURI <> '')) then
+  if (Root = nil) or (Root.LocalName <> 'Project') or ((Root.NamespaceURI <> MSBuildNamespace) and (Root.NamespaceURI <> '')) then
     Fail('Expected an MSBuild Project in Delphi environment file: ' + Export.FileName, False);
 end;
 

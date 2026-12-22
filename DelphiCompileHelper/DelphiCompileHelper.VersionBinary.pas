@@ -171,7 +171,8 @@ end;
 
 procedure MergeVersion(var Existing: string; const Value, Key: string);
 begin
-  if Value = '' then Exit;
+  if Value = '' then
+    Exit;
   if (Existing <> '') and (Existing <> Value) then
     raise EArgumentException.Create('Conflicting ' + Key + ' values in Windows version resources.');
   Existing := Value;
@@ -197,7 +198,8 @@ begin
               RequireValid(Item.Kind = 1);
               Value := TEncoding.Unicode.GetString(Item.Value);
               Terminator := Pos(#0, Value);
-              if Terminator > 0 then SetLength(Value, Terminator - 1);
+              if Terminator > 0 then
+                SetLength(Value, Terminator - 1);
               Value := Trim(Value);
               if SameText(Item.Key, 'FileVersion') then
                 MergeVersion(FileText, Value, 'FileVersion')
@@ -225,8 +227,7 @@ begin
   Parts := Version.Split(['.']);
   RequireValid(Length(Parts) = Length(Numbers));
   for var I := Low(Numbers) to High(Numbers) do
-    RequireValid(TryStrToInt(Parts[I], Numbers[I]) and (Numbers[I] >= 0) and
-      (Numbers[I] <= High(Word)));
+    RequireValid(TryStrToInt(Parts[I], Numbers[I]) and (Numbers[I] >= 0) and (Numbers[I] <= High(Word)));
   MS := (Cardinal(Numbers[0]) shl 16) or Cardinal(Numbers[1]);
   LS := (Cardinal(Numbers[2]) shl 16) or Cardinal(Numbers[3]);
 end;
@@ -237,7 +238,8 @@ var
   Encoded: TBytes;
   Found: Boolean;
 begin
-  if Version = '' then Exit;
+  if Version = '' then
+    Exit;
   Encoded := TEncoding.Unicode.GetBytes(Version + #0);
   Found := False;
   for var Existing in Table.Children do
@@ -246,7 +248,8 @@ begin
       Existing.Value := Encoded;
       Found := True;
     end;
-  if Found then Exit;
+  if Found then
+    Exit;
   Item := TVersionBlock.Create;
   Table.Children.Add(Item);
   Item.Key := Key;
@@ -302,8 +305,7 @@ begin
   RequireValid(Start <= Length(Data) - 8);
   DataSize := PCardinal(@Data[Start])^;
   HeaderSize := PCardinal(@Data[Start + 4])^;
-  RequireValid((HeaderSize >= 28) and (HeaderSize mod 4 = 0) and
-    (UInt64(HeaderSize) <= UInt64(Length(Data) - Start)));
+  RequireValid((HeaderSize >= 28) and (HeaderSize mod 4 = 0) and (UInt64(HeaderSize) <= UInt64(Length(Data) - Start)));
   Result.Start := Start;
   Result.DataStart := Start + NativeInt(HeaderSize);
   RequireValid(UInt64(DataSize) <= UInt64(Length(Data) - Result.DataStart));
@@ -330,9 +332,11 @@ begin
   Context := PResourceReadContext(ContextParam);
   try
     Resource := FindResourceEx(HModule, ResourceType, Name, Language);
-    if Resource = 0 then RaiseLastOSError;
+    if Resource = 0 then
+      RaiseLastOSError;
     Loaded := LoadResource(HModule, Resource);
-    if Loaded = 0 then RaiseLastOSError;
+    if Loaded = 0 then
+      RaiseLastOSError;
     Count := SizeofResource(HModule, Resource);
     RequireValid((Count > 0) and (Count <= Cardinal(High(Word)) + 3));
     ResourceData := LockResource(Loaded);
@@ -349,8 +353,7 @@ begin
   end;
 end;
 
-function VisitVersionResourceName(HModule: HMODULE; ResourceType, Name: PWideChar;
-  ContextParam: NativeInt): BOOL; stdcall;
+function VisitVersionResourceName(HModule: HMODULE; ResourceType, Name: PWideChar; ContextParam: NativeInt): BOOL; stdcall;
 begin
   Result := EnumResourceLanguages(HModule, ResourceType, Name, @ReadVersionResource, ContextParam);
   if not Result and (PResourceReadContext(ContextParam)^.Error = '') then
@@ -364,16 +367,17 @@ var
   ErrorCode: DWORD;
 begin
   Module := LoadLibraryEx(PChar(ExpandFileName(FileName)), 0, LOAD_LIBRARY_AS_DATAFILE);
-  if Module = 0 then RaiseLastOSError;
+  if Module = 0 then
+    RaiseLastOSError;
   try
     Context.Data := TList<TBytes>.Create;
     try
       Context.Error := '';
       if not EnumResourceNames(Module, RT_VERSION, @VisitVersionResourceName, NativeInt(@Context)) then begin
         ErrorCode := GetLastError;
-        if Context.Error <> '' then raise EArgumentException.Create(Context.Error);
-        if (ErrorCode <> ERROR_RESOURCE_TYPE_NOT_FOUND) and
-            (ErrorCode <> ERROR_RESOURCE_DATA_NOT_FOUND) then
+        if Context.Error <> '' then
+          raise EArgumentException.Create(Context.Error);
+        if (ErrorCode <> ERROR_RESOURCE_TYPE_NOT_FOUND) and (ErrorCode <> ERROR_RESOURCE_DATA_NOT_FOUND) then
           RaiseLastOSError(ErrorCode);
       end;
       for var Data in Context.Data do
@@ -430,8 +434,7 @@ begin
         OutputStart := Output.Position;
         Output.WriteBuffer(Data[Entry.Start], Entry.DataStart - Entry.Start);
         DataStart := Output.Position;
-        WriteEditedVersionData(Output, Copy(Data, Entry.DataStart, Entry.DataLength),
-          FileVersion, ProductVersion);
+        WriteEditedVersionData(Output, Copy(Data, Entry.DataStart, Entry.DataLength), FileVersion, ProductVersion);
         DataEnd := Output.Position;
         DataSize := DataEnd - DataStart;
         Output.Position := OutputStart;
@@ -451,3 +454,4 @@ begin
 end;
 
 end.
+

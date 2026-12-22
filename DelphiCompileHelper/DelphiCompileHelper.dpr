@@ -5,7 +5,7 @@
 
 uses
   Winapi.Windows, Winapi.ShellAPI, Winapi.ActiveX,
-  System.Math, System.SysUtils, System.Classes, System.StrUtils, System.IOUtils,
+  System.SysUtils, System.Classes, System.StrUtils, System.IOUtils,
   System.Variants, System.Win.Registry, System.Win.ComObj,
   DelphiCompileHelper.DFM in 'DelphiCompileHelper.DFM.pas',
   DelphiCompileHelper.DirectOptions in 'DelphiCompileHelper.DirectOptions.pas',
@@ -28,6 +28,7 @@ type
 const
   BuildVerbosityNames: array[TBuildVerbosity] of string = ('quiet', 'minimal', 'normal', 'detailed', 'diagnostic');
   PackageRegistryCommands: array[0..4] of string = ('unregister', 'enable', 'disable', 'isregistered', 'isenabled');
+  SyncEnvironmentValues: array[0..3] of string = ('true', 'false', '1', '0');
 
 var
   SyncEnvironmentFiles: Boolean=True;
@@ -259,7 +260,8 @@ begin
   for var Arg in Args do begin
     if not TryMSBuildPropertyArgument(Arg, Payload) then
       Continue;
-    Pair := ''; Quoted := False;
+    Pair := '';
+    Quoted := False;
     for var C in Payload do
       if C = '"' then begin
         Quoted := not Quoted;
@@ -438,7 +440,8 @@ begin
       WriteLn('@> ', MSBuild, ' ' + Parameters);
       Flush(Output);
     end;
-    if WorkingDirectory = '' then WorkingDirectory := ExtractFilePath(ProjectFile);
+    if WorkingDirectory = '' then
+      WorkingDirectory := ExtractFilePath(ProjectFile);
     Result := RunProcess(MSBuild, Parameters, WorkingDirectory, PChar(Block), GetStdHandle(STD_OUTPUT_HANDLE), False);
   finally
     Properties.Free;
@@ -623,6 +626,44 @@ begin
     Fail('Package platform must be Win32/x86 or Win64/x64: ' + Value);
 end;
 
+function PackageTarget(const D: TDelphi): TPackageTarget;
+begin
+  Result.Name := D.Name;
+  Result.Key := D.Key;
+  Result.App := D.App;
+  Result.Root := D.Root;
+  Result.IDE := D.IDE;
+  Result.Compiler := D.Compiler;
+  Result.X64 := D.X64;
+end;
+
+function BuildPackageTargets(const D: TDelphi; Extra: TStrings): TPackageTargets;
+var
+  Context: TDelphi;
+  Properties: TStringList;
+begin
+  Context := D;
+  if Assigned(Extra) then begin
+    Properties := TStringList.Create;
+    try
+      ReadMSBuildProperties(Extra, Properties);
+      Context := EnvironmentContext(D, Properties);
+    finally
+      Properties.Free;
+    end;
+  end;
+  Result := nil;
+  for var Other in Delphis do
+    if (Other.App <> '') and SameText(Other.Key, Context.Key) and SameText(Other.Root, Context.Root)
+        and (CompareDelphiVersions(Other, Context) = 0) then begin
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := PackageTarget(Other);
+    end;
+  if Length(Result) = 0 then
+    FailWithExit('No installed Delphi IDE matches the profile used for the build: ' + DelphiProfileName(Context),
+      HelperIDENotFound);
+end;
+
 function SelectTargets(Versions, Profiles, Architecture: string): TPackageTargets;
 var
   ProfileList: TArray<string>;
@@ -630,7 +671,7 @@ var
   CandidateIndices: TArray<Integer>;
   UsesProfileList, FoundVersion, HasProfile, ProfileMatch, IsNewest, AnyVersion: Boolean;
   Version, IDEArchitecture: string;
-  CandidateCount, LatestCompiler: Integer;
+  CandidateCount, Latest: Integer;
 begin
   Result := nil;
   if Versions = '' then
@@ -645,11 +686,11 @@ begin
     if Version = '' then
       Fail('Empty Delphi version in -Versions.');
     IDEArchitecture := TakeIDEArchitecture(Version);
-    IsNewest := SameText(Version, 'Newest');
+    IsNewest := SameText(Version, DefaultDelphiVersion);
     AnyVersion := IsNewest or SameText(Version, 'All');
     FoundVersion := False;
     CandidateCount := 0;
-    LatestCompiler := 0;
+    Latest := -1;
     for var i := 0 to High(Delphis) do begin
       var D := Delphis[i];
       if (D.App = '') or ((Architecture <> '') and (D.X64 <> SameText(Architecture, 'Win64')))
@@ -671,14 +712,17 @@ begin
       if ProfileMatch then begin
         CandidateIndices[CandidateCount] := i;
         Inc(CandidateCount);
-        LatestCompiler := Max(LatestCompiler, D.Compiler);
+        if (Latest < 0) or (CompareDelphiVersions(D, Delphis[Latest]) > 0) then
+          Latest := i;
       end;
     end;
     if not FoundVersion then
       FailWithExit('Delphi version/architecture not installed: ' + Trim(Selector), HelperIDENotFound);
+    if CandidateCount = 0 then
+      FailWithExit('No registry profile matches the selected Delphi version: ' + Trim(Selector), HelperIDENotFound);
     for var i := 0 to CandidateCount - 1 do begin
       var Index := CandidateIndices[i];
-      if not IsNewest or (Delphis[Index].Compiler = LatestCompiler) then
+      if not IsNewest or (CompareDelphiVersions(Delphis[Index], Delphis[Latest]) = 0) then
         Selected[Index] := True;
     end;
   end;
@@ -688,14 +732,8 @@ begin
         FailWithExit('Registry profile not found for the selected versions/architecture: ' + ProfileList[i], HelperIDENotFound);
   for var i := 0 to High(Delphis) do
     if Selected[i] then begin
-      var D := Delphis[i];
       SetLength(Result, Length(Result) + 1);
-      Result[High(Result)].Name := D.Name;
-      Result[High(Result)].Key := D.Key;
-      Result[High(Result)].Compiler := D.Compiler;
-      Result[High(Result)].X64 := D.X64;
-      Result[High(Result)].App := D.App;
-      Result[High(Result)].Root := D.Root;
+      Result[High(Result)] := PackageTarget(Delphis[i]);
     end;
   if Length(Result) = 0 then
     FailWithExit('No Delphi installations match the package selection.', HelperIDENotFound);
@@ -830,8 +868,7 @@ begin
   end;
 end;
 
-procedure ResolvePackageInputs(Inputs, Specs: TStrings; const Targets: TPackageTargets;
-  &Platform, Config: string; NameOnly: Boolean);
+procedure ResolvePackageInputs(Inputs, Specs: TStrings; const Targets: TPackageTargets; &Platform, Config: string; NameOnly: Boolean);
 var
   Seen, Configs, Platforms, Empty, ProjectSpecs: TStringList;
   ProjectFile, ActiveConfig, ActivePlatform, ProjectVersion, SelectedConfig, Key: string;
@@ -862,7 +899,7 @@ begin
         for var D in Delphis do
           if SameText(D.Name, Target.Name) then
             for var P in Platforms do begin
-              if not MatchText(P, ['Win32', 'Win64']) then
+              if not MatchText(P, ['Win32', 'Win64']) or (Target.X64 <> SameText(P, 'Win64')) then
                 Continue;
               if (&Platform <> '') and not SameText(P, &Platform) then
                 Continue;
@@ -923,8 +960,8 @@ begin
   WriteLn('                 Edit project sources/resources. If both versions match, edit both by default.');
   WriteLn('Delphi catalog:  -List | -DetailList | -FullList');
   WriteLn('ProjectInfos:    -Configs | -Platforms | -ActiveConfig <projekt.dproj>');
-  WriteLn('Start IDE:       -StartIDE <DelphiVersion> [IDE arguments ...]');
-  WriteLn('                 -StartIDE [-Profile <name>] -Version|-Versions <DelphiVersion> [IDE arguments ...]');
+  WriteLn('Start IDE:       -StartIDE [-Profile <name>] [DelphiVersion] [IDE arguments ...]');
+  WriteLn('                 A version may also follow -Version or -Versions. Default: Newest in the selected profile.');
   WriteLn('BuildProject:    -Compile [DelphiVersion] [-Platform|-P <Platform>] [-Config|-C <Config>] <project.dproj|group.groupproj> [...]');
   WriteLn('                 Select a version directly or with -Version/-Versions, and a profile with -Profile/-Profiles.');
   WriteLn('                 Build defaults: Newest in BDS. A selector such as 13-Test includes its own profile.');
@@ -952,12 +989,13 @@ begin
   WriteLn('Project: nearest installed Delphi for ProjectVersion; newer Delphi wins ties.');
   WriteLn('Before compilation (Delphi XE+): synchronize environment.proj and EnvOptions.proj from available registry settings.');
   WriteLn('Disable with -NoSyncEnvFiles or -SyncEnvFiles=false before the project; missing registry values preserve XML fallbacks.');
-  WriteLn('EnvFiles:        -SyncEnvFiles <DelphiVersion>|Newest (Delphi XE+, no project or MSBuild).');
+  WriteLn('EnvFiles:        -SyncEnvFiles [DelphiVersion] [-Profile <name>] (Delphi XE+, no project or MSBuild).');
+  WriteLn('                 Default: Newest in the selected profile.');
   WriteLn('Detail-/FullList: tab-separated catalog. Available is true when the IDE is selectable.');
   WriteLn;
-  WriteLn('DFM syntax:      -CheckDFM <file.dfm|unit.pas>');
-  WriteLn('DFM formatting:  -FormatDFM <file.dfm|unit.pas> (text or binary DFM to Delphi-formatted text).');
-  WriteLn('DFM input encoding is detected automatically. -Encoding ANSI|UTF8 can override text without BOM.');
+  WriteLn('Form syntax:     -CheckDFM <file.dfm|file.fmx|unit.pas>');
+  WriteLn('Form formatting: -FormatDFM <file.dfm|file.fmx|unit.pas> (text or binary forms to Delphi-formatted text).');
+  WriteLn('Form input encoding is detected automatically. -Encoding ANSI|UTF8 can override text without BOM.');
   WriteLn;
   WriteLn('Packages: -Register [versions] [-Profiles BDS,Test] [-IDEPackage] [-Force] [-DryRun] <BPLs, patterns, or projects>');
   WriteLn('          -IDEPackage registers in Known IDE Packages. Default: Known Packages.');
@@ -965,10 +1003,10 @@ begin
   WriteLn('Query:    -IsRegistered | -IsEnabled [versions] [-Profiles BDS,Test|All] <BPL names, paths, patterns, or projects>');
   WriteLn('Change:   -Unregister | -Enable | -Disable [versions] [-Profiles BDS,Test] [-DryRun] <BPL names, patterns, or projects>');
   WriteLn('Package version lists can also be supplied with -Version or -Versions.');
-  WriteLn('Build + register: -Compile [version] -Register [-Profiles BDS] [-IDEPackage] [-Force] [-DryRun] <project> [MSBuild arguments]');
-  WriteLn('Package versions default to All compatible. Bare selectors use -Profiles, defaulting to BDS.');
-  WriteLn('Use 13-Test to select that profile directly or -Profiles All to include all profiles for bare selectors.');
-  WriteLn('With build + register, profile options apply to the command they follow.');
+  WriteLn('Build + register: -Compile [version] [-Profile <name>] -Register [-IDEPackage] [-Force] [-DryRun] <project> [MSBuild arguments]');
+  WriteLn('After a build, registration uses its Delphi version/profile and the BPL architecture.');
+  WriteLn('Standalone -Register defaults to compatible IDEs for each BPL. Other package commands default to Newest.');
+  WriteLn('Bare selectors use BDS by default. Use 13-Test, -Profile Test, or -Profiles All to select profiles.');
   WriteLn('For queries, full paths validate the BPL and bare names search the registry.');
   WriteLn('The Type column identifies User and IDE packages.');
   WriteLn('-IsRegistered also matches disabled packages. -IsEnabled requires an enabled registration.');
@@ -1071,24 +1109,29 @@ end;
 
 function OptionalCommandVersion(Args: TStrings; var Index: Integer; Value: string): string;
 begin
-  if (Value <> '') or ((Index + 1 < Args.Count) and
-      (IsDelphiVersionList(Args[Index + 1]) or StartsStr('=', Args[Index + 1]) or StartsStr(':', Args[Index + 1]))) then
+  if (Value <> '') or ((Index + 1 < Args.Count) and (IsDelphiVersionList(Args[Index + 1])
+      or StartsStr('=', Args[Index + 1]) or StartsStr(':', Args[Index + 1]))) then
     Exit(OptionValue(Args, Index, Value));
   Result := '';
 end;
 
-function RequiredCommandVersion(Args: TStrings; var Index: Integer; Value: string): string;
+function OptionalIDECommandVersion(Args: TStrings; var Index: Integer; Value: string; AllowBoolean: Boolean = False): string;
 var
-  Name, NextValue: string;
+  Name, Next, NextValue: string;
 begin
-  if (Value = '') and (Index + 1 < Args.Count) and StartsStr('-', Args[Index + 1]) then begin
-    SplitOption(Args[Index + 1], Name, NextValue);
-    if MatchStr(Name, ['version', 'versions']) then begin
-      Inc(Index);
-      Value := NextValue;
+  if (Value = '') and (Index + 1 < Args.Count) then begin
+    Next := Args[Index + 1];
+    if StartsStr('-', Next) then begin
+      SplitOption(Next, Name, NextValue);
+      if MatchStr(Name, ['version', 'versions']) then begin
+        Inc(Index);
+        Exit(OptionValue(Args, Index, NextValue));
+      end;
     end;
+    if AllowBoolean and MatchText(Next, SyncEnvironmentValues) then
+      Exit(OptionValue(Args, Index, Value));
   end;
-  Result := OptionValue(Args, Index, Value);
+  Result := OptionalCommandVersion(Args, Index, Value);
 end;
 
 procedure StartIDE(Args: TStrings; Version: string);
@@ -1106,7 +1149,9 @@ begin
       Profiles := OptionValue(Args, Index, Value);
     end;
   end;
-  Version := RequiredCommandVersion(Args, Index, Version);
+  Version := OptionalIDECommandVersion(Args, Index, Version);
+  if Version = '' then
+    Version := DefaultDelphiVersion;
 
   LoadDelphis;
   DelphiIndex := FindDelphi(Version, Profiles);
@@ -1130,10 +1175,10 @@ function Main: Integer;
 var
   Args, Extra, Configs, Platforms, Inputs, Specs, Files: TStringList;
   Mode, Option, Value, Version, &Platform, Config, ProjectFile, ActiveConfig, ActivePlatform, ProjectVersion: string;
-  Versions, Profiles, BuildProfiles, DFMEncoding, BplOutput: string;
+  Versions, Profiles, DFMEncoding, BplOutput: string;
   i, Index, Override: Integer;
   AfterRegister, DryRun, EnvironmentSwitch, BuildMode, GroupProject, IDEBuild, DirectSource, KeepCFG: Boolean;
-  SelectingBuildVersion, ForceRegistration: Boolean;
+  ForceRegistration: Boolean;
   RegistryKind: TPackageRegistryKind;
   BuildDelphi: TDelphi;
   Targets: TPackageTargets;
@@ -1169,7 +1214,6 @@ begin
     end;
     Mode := '';
     AfterRegister := False;
-    SelectingBuildVersion := False;
     DryRun := False;
     EnvironmentSwitch := False;
     IDEBuild := False;
@@ -1191,16 +1235,17 @@ begin
             'configs', 'platforms', 'activeconfig', 'checkdfm', 'formatdfm'])
           or MatchStr(Option, PackageRegistryCommands) then begin
           if (Mode = 'register') and MatchStr(Option, ['make', 'compile', 'build']) then begin
+            if Versions <> '' then
+              Fail('Select the Delphi version with the build command.');
             Mode := '';
             AfterRegister := True;
           end;
           if Mode <> '' then
             Fail('Only one command per call is permitted.');
           Mode := Option;
-          if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) then begin
-            Version := OptionalCommandVersion(Args, i, Value);
-            SelectingBuildVersion := True;
-          end else if MatchStr(Mode, PackageRegistryCommands) then begin
+          if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) then
+            Version := OptionalCommandVersion(Args, i, Value)
+          else if MatchStr(Mode, PackageRegistryCommands) then begin
             Value := OptionalCommandVersion(Args, i, Value);
             if Value <> '' then
               Versions := Value;
@@ -1217,23 +1262,17 @@ begin
             AfterRegister := True
           else
             Fail('-Register can only be combined with -Make/-Compile/-Build.');
-          SelectingBuildVersion := False;
           Value := OptionalCommandVersion(Args, i, Value);
-          if Value <> '' then
+          if Value <> '' then begin
+            if AfterRegister then
+              Fail('Select the Delphi version with the build command.');
             Versions := Value;
-        end else if MatchStr(Option, ['version', 'versions']) then begin
-          Value := OptionValue(Args, i, Value);
-          if SelectingBuildVersion and (Version = '') then
-            Version := Value
-          else
-            Versions := Value;
-        end else if MatchStr(Option, ['profiles', 'profile']) then begin
-          Value := OptionValue(Args, i, Value);
-          if SelectingBuildVersion or (Mode = 'syncenvfiles') then
-            BuildProfiles := Value
-          else
-            Profiles := Value;
-        end else if MatchStr(Option, ['platform', 'p']) then
+          end;
+        end else if MatchStr(Option, ['version', 'versions']) then
+          Versions := OptionValue(Args, i, Value)
+        else if MatchStr(Option, ['profiles', 'profile']) then
+          Profiles := OptionValue(Args, i, Value)
+        else if MatchStr(Option, ['platform', 'p']) then
           &Platform := OptionValue(Args, i, Value)
         else if MatchStr(Option, ['config', 'c']) then
           Config := OptionValue(Args, i, Value)
@@ -1257,8 +1296,8 @@ begin
           SyncEnvironmentFiles := False;
           EnvironmentSwitch := True;
         end else if Option = 'syncenvfiles' then begin
-          Value := RequiredCommandVersion(Args, i, Value);
-          if MatchText(Value, ['true', 'false', '1', '0']) then begin
+          Value := OptionalIDECommandVersion(Args, i, Value, True);
+          if MatchText(Value, SyncEnvironmentValues) then begin
             SyncEnvironmentFiles := MatchText(Value, ['true', '1']);
             EnvironmentSwitch := True;
           end else begin
@@ -1278,8 +1317,11 @@ begin
           if Value <> '' then
             Fail('-DryRun has no value.');
           DryRun := True;
-        end else Extra.Add(Args[i]);
-      end else if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) and (ProjectFile = '') and MatchText(ExtractFileExt(Option), ['.dproj', '.dpr', '.dpk', '.groupproj']) then
+        end else
+          Extra.Add(Args[i]);
+      end else if (Mode = 'syncenvfiles') and (Version = '') and IsDelphiVersionList(Option) then
+        Version := Option
+      else if MatchStr(Mode, ['make', 'compile', 'build', 'clean']) and (ProjectFile = '') and MatchText(ExtractFileExt(Option), ['.dproj', '.dpr', '.dpk', '.groupproj']) then
         ProjectFile := ExpandFileName(Option)
       else
         Inputs.Add(Option);
@@ -1288,17 +1330,12 @@ begin
     if Mode = '' then
       Fail('Command missing. Help: -Help');
     BuildMode := MatchStr(Mode, ['make', 'compile', 'build', 'clean']);
-    if (BuildMode or (Mode = 'syncenvfiles')) and not AfterRegister and (Profiles <> '') then begin
-      if BuildProfiles = '' then
-        BuildProfiles := Profiles;
-      Profiles := '';
-    end;
-    if BuildMode and (Version = '') then begin
-      if not AfterRegister and (Versions <> '') then begin
-        Version := Versions;
-        Versions := '';
-      end else
-        Version := 'Newest';
+    if BuildMode or (Mode = 'syncenvfiles') then begin
+      if (Version <> '') and (Versions <> '') then
+        Fail('Specify the Delphi version only once.');
+      if Version = '' then
+        Version := IfThen(Versions <> '', Versions, DefaultDelphiVersion);
+      Versions := '';
     end;
     if BuildMode and ContainsStr(Version, ',') then
       Fail('Specify one Delphi version for a build.');
@@ -1322,7 +1359,10 @@ begin
         Fail('-DryRun requires -Register, -Unregister, -Enable, or -Disable.');
       &Platform := WindowsPlatform(&Platform);
       LoadDelphis;
-      Targets := SelectTargets(Versions, Profiles, &Platform);
+      var Selector := Versions;
+      if (Selector = '') and (Mode <> 'register') then
+        Selector := DefaultDelphiVersion;
+      Targets := SelectTargets(Selector, Profiles, &Platform);
       Override := SingleCompiler(Targets, Versions);
       ResolvePackageInputs(Inputs, Specs, Targets, &Platform, Config, not Query and (Mode <> 'register'));
       if Query then begin
@@ -1338,35 +1378,37 @@ begin
       end;
       Exit;
     end;
-    if not AfterRegister and ((Versions <> '') or (Profiles <> '') or DryRun) then
-      Fail('Package options require -Register, -Unregister, -Enable, -Disable, -IsRegistered, or -IsEnabled.');
+    if (Versions <> '') or ((Profiles <> '') and not (BuildMode or (Mode = 'syncenvfiles')))
+        or (DryRun and not AfterRegister) then
+      Fail('Unexpected version, profile or package option for -' + Mode + '.');
     if not BuildMode then
       if (Extra.Count <> 0) or (&Platform <> '') or (Config <> '') then
         Fail('Unexpected arguments for -' + Mode);
     if MatchStr(Mode, ['checkdfm', 'formatdfm']) then begin
-      if (Inputs.Count <> 1) or not MatchText(TPath.GetExtension(Inputs[0]), ['.dfm', '.pas']) then
-        Fail('Specify one .dfm or .pas file for -CheckDFM or -FormatDFM.');
+      if (Inputs.Count <> 1) or not MatchText(TPath.GetExtension(Inputs[0]), ['.dfm', '.fmx', '.pas']) then
+        Fail('Specify one .dfm, .fmx or .pas file for -CheckDFM or -FormatDFM.');
       if (DFMEncoding <> '') and not MatchText(DFMEncoding, ['ANSI', 'UTF8']) then
         Fail('-Encoding expects ANSI or UTF8.');
       ProjectFile := ResolveDFMFile(Inputs[0]);
+      var FormKind := IfThen(SameText(ExtractFileExt(ProjectFile), '.fmx'), 'FMX', 'DFM');
       if ProcessDFM(ProjectFile, DFMEncoding, Mode = 'formatdfm') then
-        WriteLn('@> Formatted DFM ', ProjectFile)
+        WriteLn('@> Formatted ', FormKind, ' ', ProjectFile)
       else if Mode = 'formatdfm' then
-        WriteLn('@> DFM is already formatted ', ProjectFile)
+        WriteLn('@> ', FormKind, ' is already formatted ', ProjectFile)
       else
-        WriteLn('@> DFM syntax OK ', ProjectFile);
+        WriteLn('@> ', FormKind, ' syntax OK ', ProjectFile);
       Exit;
     end;
     if Mode = 'syncenvfiles' then begin
       if Inputs.Count <> 0 then
-        Fail('-SyncEnvFiles expects only a Delphi version.');
+        Fail('-SyncEnvFiles accepts only an optional Delphi version and profile.');
       if SameText(Version, 'Project') then
         Fail('-SyncEnvFiles requires an installed Delphi version or Newest.');
       LoadDelphis;
-      Index := FindDelphi(Version, BuildProfiles);
+      Index := FindDelphi(Version, Profiles);
       if Index < 0 then
         FailWithExit('Delphi installation not found: ' + Version
-          + IfThen(BuildProfiles <> '', ' (profiles: ' + BuildProfiles + ')'), HelperIDENotFound);
+          + IfThen(Profiles <> '', ' (profiles: ' + Profiles + ')'), HelperIDENotFound);
       SyncEnvironmentOnly(Delphis[Index]);
       Exit;
     end;
@@ -1425,12 +1467,12 @@ begin
     end;
     LoadDelphis;
     if SameText(Version, 'Project') then
-      Index := ProjectDelphi(ProjectVersion, BuildProfiles)
+      Index := ProjectDelphi(ProjectVersion, Profiles)
     else
-      Index := FindDelphi(Version, BuildProfiles);
+      Index := FindDelphi(Version, Profiles);
     if Index < 0 then
       FailWithExit('Delphi installation not found: ' + Version
-        + IfThen(BuildProfiles <> '', ' (profiles: ' + BuildProfiles + ')'), HelperIDENotFound);
+        + IfThen(Profiles <> '', ' (profiles: ' + Profiles + ')'), HelperIDENotFound);
     BuildDelphi := Delphis[Index];
     if BuildVerbosity >= bvDetailed then
       WriteLn('DelphiCompileHelper ', CompileHelperVersion)
@@ -1473,9 +1515,11 @@ begin
         Fail('Configuration not found: ' + Config);
     end;
     if AfterRegister then begin
-      // Validate selectors before starting a potentially expensive build.
       WindowsPlatform(&Platform);
-      Targets := SelectTargets(Versions, Profiles, '');
+      if DirectSource then
+        Targets := BuildPackageTargets(BuildDelphi, nil)
+      else
+        Targets := BuildPackageTargets(BuildDelphi, Extra);
     end;
     if DirectSource then begin
       if EnvironmentSwitch and SyncEnvironmentFiles then

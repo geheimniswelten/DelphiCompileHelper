@@ -66,14 +66,12 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
-        <DCCReference Include="RegisterMain.pas">
-            <Form>RegisterForm</Form>
-            <FormType>dfm</FormType>
-        </DCCReference>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.ExitCodes.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Version.pas"/>
+        <DCCReference Include="RegisterModel.pas"/>
+        <DCCReference Include="RegisterMain.pas"/>
         <None Include="DelphiRegisterHelper.manifest"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

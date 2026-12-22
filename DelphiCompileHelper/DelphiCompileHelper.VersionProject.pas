@@ -237,8 +237,7 @@ begin
     Input.Free;
   end;
   Root := Result.Document.DocumentElement;
-  if (Root = nil) or (Root.LocalName <> 'Project') or
-    ((Root.NamespaceURI <> MSBuildNamespace) and (Root.NamespaceURI <> '')) then
+  if (Root = nil) or (Root.LocalName <> 'Project') or ((Root.NamespaceURI <> MSBuildNamespace) and (Root.NamespaceURI <> '')) then
     raise EArgumentException.Create('Expected an MSBuild Project: ' + FileName);
 
   Properties := TStringList.Create;
@@ -518,3 +517,4 @@ begin
 end;
 
 end.
+

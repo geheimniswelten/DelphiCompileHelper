@@ -397,20 +397,25 @@ begin
   if not ReadVersions(Source, FileVersion, ProductVersion) then
     raise EInvalidOpException.Create('No version information found in ' + Source + '.');
   if Selection = [] then begin
-    if SameVersion(FileVersion, ProductVersion) then Selection := BothVersions
-    else Selection := [vfFile];
+    if SameVersion(FileVersion, ProductVersion) then
+      Selection := BothVersions
+    else
+      Selection := [vfFile];
   end;
   var Timestamp := Now;
   if vfFile in Selection then begin
     if Increment then
       FileVersion := IncrementVersion(FileVersion, 'FileVersion', Parts[vfFile])
-    else FileVersion := ResolveSetVersion(Values[vfFile], FileVersion, 'FileVersion', Timestamp);
+    else
+      FileVersion := ResolveSetVersion(Values[vfFile], FileVersion, 'FileVersion', Timestamp);
   end else FileVersion := '';
   if vfProduct in Selection then begin
     if Increment then
       ProductVersion := IncrementVersion(ProductVersion, 'ProductVersion', Parts[vfProduct])
-    else ProductVersion := ResolveSetVersion(Values[vfProduct], ProductVersion, 'ProductVersion', Timestamp);
-  end else ProductVersion := '';
+    else
+      ProductVersion := ResolveSetVersion(Values[vfProduct], ProductVersion, 'ProductVersion', Timestamp);
+  end else
+    ProductVersion := '';
   ChangeVersions(Source, FileVersion, ProductVersion, Original);
   if not ReadVersions(Source, FileVersion, ProductVersion) then
     raise EInvalidOpException.Create('Cannot read the updated version information in ' + Source + '.');
@@ -418,3 +423,4 @@ begin
 end;
 
 end.
+

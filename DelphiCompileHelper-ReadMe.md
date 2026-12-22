@@ -94,12 +94,14 @@ Bei erkannter Community Edition startet `.\DelphiCompileHelper.exe -Build 13 "Me
 ## Delphi-IDE starten
 
 ```bat
+DelphiCompileHelper.exe -StartIDE
+DelphiCompileHelper.exe -StartIDE -Profile Test
 DelphiCompileHelper.exe -StartIDE 13
 DelphiCompileHelper.exe -StartIDE -Version 13 "C:\Meine Projekte\App.dproj"
 DelphiCompileHelper.exe -StartIDE 13-Test -np "App.dproj"
 ```
 
-`-StartIDE` verwendet die Versions- und Profilnamen aus `-List`, einschließlich `Newest` und Varianten wie `13:x64`. Eine separate Angabe wie `-Profile Test` steht vor der Versionsangabe. Alle Argumente nach der Versionsangabe werden in derselben Reihenfolge an die IDE übergeben. Relative Projektpfade beziehen sich auf das Arbeitsverzeichnis des Aufrufs. Der Helper kehrt nach dem Start sofort zurück.
+Die IDE-Angabe in `-StartIDE [IDE]` ist optional. Ohne Versionsangabe gilt `Newest`, ohne Profilangabe `BDS`. `-StartIDE -Profile Test` startet die neueste installierte Delphi-IDE mit dem Profil `Test`. Eine separate Profilangabe steht vor der Versionsangabe, etwa `-StartIDE -Profile Test 13`. `-List` zeigt die verfügbaren Versions-, Profil- und Architekturnamen. Nach der IDE-Auswahl werden die übrigen Argumente in ihrer Reihenfolge an die IDE weitergereicht. Relative Projektpfade beziehen sich auf das Arbeitsverzeichnis des Aufrufs. Der Helper kehrt nach dem Start sofort zurück.
 
 ## MSBuild-Umgebung synchronisieren
 
@@ -107,11 +109,12 @@ Ab Delphi XE prueft und aktualisiert der Helper vor einem Build standardmaessig 
 
 Auf Build-Servern gilt: fehlender Registry-Wert = bisherigen XML-Rueckfallwert behalten; vorhandener leerer Wert = bewusst leeren. Fehlende Exporte werden mit den bekannten Einstellungen neu angelegt. Aeltere Exportformate vor Delphi XE bleiben unveraendert. Unveraenderte Dateien werden nicht neu geschrieben; geaenderte Dateien erhalten eine Sicherung mit Endung `.DelphiCompileHelper.bak`.
 
-Für den separaten Abgleich ohne Projektdatei und MSBuild-Aufruf akzeptiert `-SyncEnvFiles` eine Delphi-Version oder `Newest`.
+Für den separaten Abgleich ohne Projektdatei und MSBuild-Aufruf ist die IDE-Angabe in `-SyncEnvFiles [IDE]` optional. Ohne Versionsangabe gilt `Newest`, ohne Profilangabe `BDS`. Mit `-Profile Test` wählt der Befehl die neueste installierte Delphi-IDE mit diesem Profil.
 
 ```powershell
+.\DelphiCompileHelper.exe -SyncEnvFiles
+.\DelphiCompileHelper.exe -SyncEnvFiles -Profile Test
 .\DelphiCompileHelper.exe -SyncEnvFiles 13
-.\DelphiCompileHelper.exe -SyncEnvFiles Newest
 ```
 
 Für ein bestimmtes IDE-Profil oder eine bestimmte IDE-Architektur den Namen aus `-List` verwenden, zum Beispiel `13.x-BDS37.0Test:x64`.
@@ -124,13 +127,15 @@ Zum Abschalten beim Build vor der Projektdatei `-NoSyncEnvFiles` oder `-SyncEnvF
 
 Statusabfragen aktualisieren diese Dateien nicht. Die Tests verwenden isolierte Registry-Zweige und temporaere Exportdateien. Details zur Zuordnung und zu MSBuild-Overrides stehen in der ausfuehrlichen `README.md`.
 
-## DFM-Dateien prüfen und formatieren
+## DFM- und FMX-Dateien prüfen und formatieren
 
-`-CheckDFM` liest die Datei und prüft ihre Struktur. `-FormatDFM` schreibt eine lesbare Text-DFM oder klassische binäre DFM (`TPF0`) als Delphi-formatierten Text in dieselbe Datei. Die Reihenfolge bleibt erhalten. Beide Befehle akzeptieren auch eine `.pas`. Sie folgen `{$R ...}` oder `{$RESOURCE ...}` zur DFM, wobei `*` für den Unit-Dateinamen ohne `.pas` steht. Ohne DFM-Direktive gilt die gleichnamige `.dfm` neben der Unit. Bei mehreren unterschiedlichen DFMs gib die gewünschte `.dfm` direkt an. Beide Befehle arbeiten unabhängig von Delphi-IDE und MSBuild.
+`-CheckDFM` liest eine `.dfm` oder `.fmx` und prüft ihre Struktur. `-FormatDFM` schreibt Text- und klassische Binärformulare (`TPF0`) als Delphi-formatierten Text in dieselbe Datei. Die Reihenfolge bleibt erhalten. Beide Befehle arbeiten unabhängig von Delphi-IDE und MSBuild.
+
+Bei einer `.pas` folgen beide Befehle DFM- und FMX-Verweisen aus `{$R ...}` oder `{$RESOURCE ...}`. `*` steht für den Unit-Dateinamen ohne `.pas`. Fehlt eine passende Direktive, sucht der Helper neben der Unit zuerst die gleichnamige `.dfm` und dann die gleichnamige `.fmx`. Bei mehreren unterschiedlichen Formularen gib die gewünschte Datei direkt an.
 
 ```powershell
 .\DelphiCompileHelper.exe -CheckDFM ".\Hauptfenster.pas"
-.\DelphiCompileHelper.exe -FormatDFM ".\Hauptfenster.dfm"
+.\DelphiCompileHelper.exe -FormatDFM ".\Hauptfenster.fmx"
 ```
 
 Die Eingabekodierung wird automatisch erkannt. Ohne BOM prüft der Helper auf gültiges UTF-8 und verwendet sonst Windows-ANSI. Delphis DFM-Writer bestimmt Kodierung und Layout der Ausgabe. `-Encoding ANSI` oder `-Encoding UTF8` kann bei mehrdeutigen Eingabedateien ohne BOM helfen.
@@ -138,22 +143,24 @@ Die Eingabekodierung wird automatisch erkannt. Ohne BOM prüft der Helper auf g�
 ## Packages
 
 ```powershell
-.\DelphiCompileHelper.exe -Compile 13 -P Win32 -Register -Profiles BDS "DesignPackage.dproj" /t:Build
-.\DelphiCompileHelper.exe -Register -Versions 13 -Profiles BDS -DryRun "C:\Packages\*.bpl"
+.\DelphiCompileHelper.exe -Compile 13 -Profile Test -P Win32 -Register "DesignPackage.dproj" /t:Build
+.\DelphiCompileHelper.exe -Register -DryRun "C:\Packages\*.bpl"
 .\DelphiCompileHelper.exe -Register 13 -IDEPackage -DryRun "C:\Packages\Design370.bpl"
 .\DelphiCompileHelper.exe -Compile 13 -P Win32 -Register -Force -DryRun "DesignPackage.dproj"
 .\DelphiCompileHelper.exe -IsRegistered "Design370.bpl"
 .\DelphiCompileHelper.exe -IsRegistered "C:\Packages\Design370.bpl"
 .\DelphiCompileHelper.exe -IsRegistered -C Release "DesignPackage.dproj"
-.\DelphiCompileHelper.exe -Unregister -Versions 13 -Profiles BDS -DryRun "Design?*.bpl"
+.\DelphiCompileHelper.exe -Unregister All -DryRun "Design?*.bpl"
 .\DelphiCompileHelper.exe -Disable 13-Test -DryRun "Design?*.bpl"
 .\DelphiCompileHelper.exe -Enable 13-Test "Design370.bpl"
 .\DelphiCompileHelper.exe -IsEnabled 13-Test "Design370.bpl"
 ```
 
-`-Version` oder `-Versions` wählt die Delphi-IDE-Version. `-Profile` oder `-Profiles` ergänzt Versionen ohne Profilzusatz. Bei Paketbefehlen sind die Vorgaben `All` für kompatible IDE-Versionen und `BDS` fürs Profil. `13-Test` entspricht `13 -Profile Test`. `-Profiles All` berücksichtigt alle Profile für Versionen ohne Profilzusatz.
+`-Version` oder `-Versions` wählt die Delphi-IDE-Version. `-Profile` oder `-Profiles` ergänzt Versionen ohne Profilzusatz. Ohne Profilangabe gilt `BDS`. `13-Test` entspricht `13 -Profile Test`. `-Profiles All` berücksichtigt alle Profile für Versionen ohne Profilzusatz.
 
-Versions- und Profillisten sind kommasepariert. Der Helper liest Architektur und Compiler-Version aus der BPL. Bei Projekteingaben wählt `-C` die Konfiguration für den Ausgabepfad. `-P Win32` oder `-P Win64` wählt die Plattform und grenzt auch bei direkten BPL-Eingaben die IDE-Architektur ein. `13:x64` wählt die x64-IDE direkt. Bei kombinierten Aufrufen stehen die Helper-Optionen vor der Projektdatei und die Registrierung folgt auf einen erfolgreichen Build.
+`-Unregister`, `-Disable`, `-Enable`, `-IsRegistered` und `-IsEnabled` verwenden standardmäßig `Newest`. `All` wählt alle IDE-Versionen in den gewählten Profilen. Bei einem eigenständigen `-Register` ohne Versionsangabe bestimmen Compilerkennung und PE-Architektur jeder BPL die passende IDE. Passt die Compilerkennung zu mehreren ausgewählten Delphi-Releases, gib das gewünschte Release genauer an.
+
+Versions- und Profillisten sind kommasepariert. Bei Projekteingaben wählt `-C` die Konfiguration für den Ausgabepfad. `-P Win32` oder `-P Win64` wählt die Plattform und grenzt auch bei direkten BPL-Eingaben die IDE-Architektur ein. `13:x64` wählt die x64-IDE direkt. Bei Build + `-Register` übernimmt die Registrierung nach erfolgreichem Build Version und Profil aus der Build-Auswahl. Darin wählt der Helper die installierte IDE mit der Architektur der erzeugten BPL. Alle Helper-Optionen stehen vor der Projektdatei.
 
 `-Register -IDEPackage` registriert unter `Known IDE Packages` beziehungsweise `Known IDE Packages x64`. Ohne den Schalter registriert die CLI unter `Known Packages` beziehungsweise `Known Packages x64`. `-Force` ersetzt einen gleichnamigen Eintrag an einem anderen Pfad innerhalb derselben Kategorie, desselben IDE-Profils und derselben Architektur. `-DryRun` zeigt die Entfernung des alten Registry-Eintrags und die neue Registrierung. Ein gleichnamiger Eintrag in der anderen Kategorie führt auch mit `-Force` zu einem Fehler. Bei Build + Register stehen beide Schalter vor der Projektdatei.
 

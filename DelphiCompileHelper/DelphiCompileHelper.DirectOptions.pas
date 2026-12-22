@@ -19,8 +19,7 @@ type
 
 const
   OutputSwitches: array[TOutputKind] of string = ('-E', '-LE', '-LN', '-NU');
-  OutputProperties: array[TOutputKind] of string =
-    ('DCC_ExeOutput', 'DCC_BplOutput', 'DCC_DcpOutput', 'DCC_DcuOutput');
+  OutputProperties: array[TOutputKind] of string = ('DCC_ExeOutput', 'DCC_BplOutput', 'DCC_DcpOutput', 'DCC_DcuOutput');
 
   VclNamespaces = 'Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;Bde;'
     + 'System;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell';
@@ -66,7 +65,8 @@ procedure AppendList(Values: TStrings; const Text: string);
 var
   Parts: TStringList;
 begin
-  if Text = '' then Exit;
+  if Text = '' then
+    Exit;
   CheckOptionLine(Text);
   Parts := TStringList.Create;
   try
@@ -87,13 +87,13 @@ function QuotedPaths(Paths: TStrings): string;
 begin
   Result := '';
   for var Path in Paths do begin
-    if Result <> '' then Result := Result + ';';
+    if Result <> '' then
+      Result := Result + ';';
     Result := Result + QuoteArg(Path);
   end;
 end;
 
-procedure AppendLibraryOptions(const D: TDelphi; const Platform: string; Debug: Boolean;
-  Env, Options: TStrings);
+procedure AppendLibraryOptions(const D: TDelphi; const Platform: string; Debug: Boolean; Env, Options: TStrings);
 var
   LibraryOptions, BasePaths, SearchPaths, ResourcePaths, Namespaces: TStringList;
   LibraryPath, SearchPath, IncludePath, ObjectPath, ResourcePath: string;
@@ -171,9 +171,9 @@ begin
   SourceDir := ExtractFileDir(SourceFile);
   PackageProject := SameText(ExtractFileExt(SourceFile), '.dpk');
   ConfigName := Config;
-  if ConfigName = '' then ConfigName := 'Release';
-  if not TPath.HasValidFileNameChars(ConfigName, False)
-      or (ConfigName = '.') or (ConfigName = '..') then
+  if ConfigName = '' then
+    ConfigName := 'Release';
+  if not TPath.HasValidFileNameChars(ConfigName, False) or (ConfigName = '.') or (ConfigName = '..') then
     Fail('Invalid direct compiler build configuration: ' + ConfigName);
 
   Directories[okExe] := 'Build\' + Platform;
@@ -236,8 +236,7 @@ begin
   AppendLibraryOptions(D, Platform, Debug, Env, Options);
 
   for var OutputKind := Low(TOutputKind) to High(TOutputKind) do begin
-    if (PackageProject and (OutputKind = okExe))
-        or (not PackageProject and (OutputKind in [okBpl, okDcp])) then
+    if (PackageProject and (OutputKind = okExe)) or (not PackageProject and (OutputKind in [okBpl, okDcp])) then
       Continue;
     Switch := OutputSwitches[OutputKind];
     if (OutputKind = okDcu) and (D.Compiler < 220) then
@@ -250,3 +249,4 @@ begin
 end;
 
 end.
+

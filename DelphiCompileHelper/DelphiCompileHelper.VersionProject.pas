@@ -386,7 +386,7 @@ var
     var Index := Root.ChildNodes.IndexOf(Group);
     if Index > 0 then begin
       var Previous := Root.ChildNodes[Index - 1];
-      if (Previous.NodeType = ntText) and (Trim(Previous.Text) = '') and (Pos(#10, Previous.Text) > 0) then
+      if (Previous.NodeType = ntText) and (Trim(Previous.Text) = '') and ContainsStr(Previous.Text, #10) then
         Exit(Previous.Text);
     end;
     Result := sLineBreak + '    ';
@@ -451,8 +451,7 @@ var
   end;
 
 begin
-  if (Pos('''', Info.Config) > 0) or (Pos('|', Info.Config) > 0)
-      or ContainsStr(Info.Config, '$(') then
+  if ContainsStr(Info.Config, '''') or ContainsStr(Info.Config, '|') or ContainsStr(Info.Config, '$(') then
     raise EArgumentException.Create('Cannot write a DPROJ condition for configuration: ' + Info.Config);
   CombinedCondition := '''$(Config)|$(Platform)''==''' + Info.Config + '|' + Info.Platform + '''';
 

@@ -8,8 +8,8 @@ function ProcessDFM(const FileName, EncodingName: string; FormatFile: Boolean): 
 implementation
 
 uses
-  System.Classes, System.SysUtils, System.IOUtils, Winapi.Windows,
-  DelphiCompileHelper.Installations, DelphiCompileHelper.SourceResources;
+  System.Classes, System.SysUtils, System.IOUtils, System.StrUtils, Winapi.Windows,
+  DelphiCompileHelper.ExitCodes, DelphiCompileHelper.Installations, DelphiCompileHelper.SourceResources;
 
 function ResolveDFMFile(const FileName: string): string;
 var
@@ -18,6 +18,7 @@ begin
   SourceFile := ExpandFileName(FileName);
   if not SameText(ExtractFileExt(SourceFile), '.pas') then
     Exit(SourceFile);
+  RequireInputFile(SourceFile);
 
   UnitName := ChangeFileExt(ExtractFileName(SourceFile), '');
   Result := '';
@@ -39,8 +40,8 @@ begin
 
   if Result = '' then
     Result := ChangeFileExt(SourceFile, '.dfm');
-  if not FileExists(Result) then
-    Fail(SourceFile + ': DFM file not found: ' + Result, False);
+  if not InputFileExists(Result) then
+    FailWithExit(SourceFile + ': DFM file not found: ' + Result, HelperInputNotFound);
 end;
 
 procedure RequireEndOfDFM(Stream: TStream);
@@ -62,7 +63,7 @@ begin
     Encoding := TEncoding.ANSI;
   DataSize := Length(Data) - Offset;
   Result := Encoding.GetString(Data, Offset, DataSize);
-  if (Result = '') or (Pos(#0, Result) > 0) then
+  if (Result = '') or ContainsStr(Result, #0) then
     Fail('Expected DFM text without embedded NUL characters.', False);
   Encoded := Encoding.GetBytes(Result);
   if (Length(Encoded) <> DataSize) or not CompareMem(Pointer(Encoded), @Data[Offset], DataSize) then
@@ -289,6 +290,7 @@ var
   IsBinary: Boolean;
 begin
   Result := False;
+  RequireInputFile(FileName);
   try
     Data := TFile.ReadAllBytes(FileName);
     IsBinary := (Length(Data) >= SizeOf(Signature)) and CompareMem(Pointer(Data), @Signature, SizeOf(Signature));

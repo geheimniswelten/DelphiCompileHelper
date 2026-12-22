@@ -571,9 +571,9 @@
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
         <VerInfo_MajorVer>2026</VerInfo_MajorVer>
         <VerInfo_MinorVer>12</VerInfo_MinorVer>
-        <VerInfo_Release>19</VerInfo_Release>
-        <VerInfo_Build>2</VerInfo_Build>
-        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=2026.12.19.2;InternalName=;LegalCopyright=himitsu @ geheimniswelten.de;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=2026.12.19.2;Comments=</VerInfo_Keys>
+        <VerInfo_Release>21</VerInfo_Release>
+        <VerInfo_Build>3</VerInfo_Build>
+        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=2026.12.21.3;InternalName=;LegalCopyright=himitsu @ geheimniswelten.de;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=2026.12.21.3;Comments=</VerInfo_Keys>
     </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
@@ -582,10 +582,15 @@
         <DCCReference Include="DelphiCompileHelper.DFM.pas"/>
         <DCCReference Include="DelphiCompileHelper.DirectOptions.pas"/>
         <DCCReference Include="DelphiCompileHelper.Environment.pas"/>
+        <DCCReference Include="DelphiCompileHelper.ExitCodes.pas"/>
         <DCCReference Include="DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="DelphiCompileHelper.Packages.pas"/>
+        <DCCReference Include="DelphiCompileHelper.SourceResources.pas"/>
         <DCCReference Include="DelphiCompileHelper.Version.pas"/>
+        <DCCReference Include="DelphiCompileHelper.VersionBinary.pas"/>
         <DCCReference Include="DelphiCompileHelper.VersionFiles.pas"/>
+        <DCCReference Include="DelphiCompileHelper.VersionProject.pas"/>
+        <DCCReference Include="DelphiCompileHelper.VersionRC.pas"/>
         <None Include="DelphiCompileHelper.rc"/>
         <BuildConfiguration Include="Platforms">
             <Key>Cfg_7</Key>

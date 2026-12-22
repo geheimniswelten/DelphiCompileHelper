@@ -58,9 +58,9 @@
         <AppDPIAwarenessMode>none</AppDPIAwarenessMode>
         <VerInfo_MajorVer>2026</VerInfo_MajorVer>
         <VerInfo_MinorVer>12</VerInfo_MinorVer>
-        <VerInfo_Release>19</VerInfo_Release>
-        <VerInfo_Build>2</VerInfo_Build>
-        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=2026.12.19.2;InternalName=;LegalCopyright=himitsu @ geheimniswelten.de;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=2026.12.19.2;Comments=</VerInfo_Keys>
+        <VerInfo_Release>21</VerInfo_Release>
+        <VerInfo_Build>3</VerInfo_Build>
+        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=2026.12.21.3;InternalName=;LegalCopyright=himitsu @ geheimniswelten.de;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=2026.12.21.3;Comments=</VerInfo_Keys>
     </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
@@ -70,6 +70,7 @@
             <Form>RegisterForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.ExitCodes.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Version.pas"/>

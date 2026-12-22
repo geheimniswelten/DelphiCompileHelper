@@ -27,7 +27,7 @@ const
 
 procedure CheckOptionLine(const Value: string);
 begin
-  if (Pos(#13, Value) > 0) or (Pos(#10, Value) > 0) or (Pos(#0, Value) > 0) then
+  if ContainsStr(Value, #13) or ContainsStr(Value, #10) or ContainsStr(Value, #0) then
     Fail('A compiler option must fit on one line.');
 end;
 

@@ -24,7 +24,7 @@ Skripte und KI-Assistenten rufen für reguläre Builds `DelphiCompileHelper.exe`
 .\DelphiRegisterHelper.exe -Version
 ```
 
-Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Beide schreiben bei einem alleinstehenden `-Version` eine Zeile auf STDOUT. Der Register-Helper nutzt einen bereits verfügbaren Ausgabestream, etwa eine Pipe oder Datei. Andernfalls versucht er, sich mit der Konsole des aufrufenden Prozesses zu verbinden. Bei einem Startfehler gibt der Register-Helper die Meldung über STDERR aus, sofern ein Ausgabestream oder eine Konsole verfügbar ist. Ungültige Aufrufparameter liefern Exitcode 2. Mit einem Wert wie `-Version 13` ist der Schalter weiterhin ein Alias für den IDE-Filter `-Versions 13`.
+Beide Programme verwenden dieselbe Version im Format `yyyy.mm.dd.build`. Beide schreiben bei einem alleinstehenden `-Version` eine Zeile auf STDOUT. Der Register-Helper nutzt einen bereits verfügbaren Ausgabestream, etwa eine Pipe oder Datei. Andernfalls versucht er, sich mit der Konsole des aufrufenden Prozesses zu verbinden. Bei einem Startfehler gibt der Register-Helper die Meldung über STDERR aus, sofern ein Ausgabestream oder eine Konsole verfügbar ist. Ungültige Aufrufparameter liefern Exitcode `1`. Mit einem Wert wie `-Version 13` wählt der Schalter die Delphi-IDE-Version.
 
 ## Datei- und Produktversionen
 
@@ -64,8 +64,8 @@ DelphiCompileHelper -ActiveConfig Projekt.dproj
 DelphiCompileHelper -SyncEnvFiles Newest
 DelphiCompileHelper -CheckDFM Hauptfenster.dfm
 DelphiCompileHelper -FormatDFM Hauptfenster.dfm
-DelphiCompileHelper -Build Newest -P Win32 -C Release Projekt.dproj /verbosity:minimal
-DelphiCompileHelper -Build 13 -P Win32 -C Release "MeineProjektgruppe.groupproj" /verbosity:minimal
+DelphiCompileHelper -Build Newest -P Win32 -C Release -Minimal Projekt.dproj
+DelphiCompileHelper -Build 13 -P Win32 -C Release -Minimal "MeineProjektgruppe.groupproj"
 DelphiCompileHelper -Compile Project -C Release Projekt.dproj
 DelphiCompileHelper -Compile:13.x:x64 -Platform=Win64 -Config:Debug Projekt.dproj /t:Rebuild
 ```
@@ -74,7 +74,7 @@ Befehle und Optionsnamen sind nicht von Gross-/Kleinschreibung abhaengig. Werte 
 
 Als Projektdatei werden auch `.dpr` und `.dpk` akzeptiert. Der Helper verwendet dann die gleichnamige `.dproj` im selben Verzeichnis, beispielsweise `Projekt.dpr` -> `Projekt.dproj` oder `Package.dpk` -> `Package.dproj`. Fehlt diese Datei, verwenden `-Build`, `-Compile` und `-Make` für Win32 oder Win64 den direkten Compiler. Projektabfragen und `-Clean` benötigen die `.dproj`.
 
-Bei MSBuild stehen die Helper-Optionen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt die aufgeloeste `.dproj` oder die angegebene `.groupproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch; sein 32-Bit-ExitCode wird unveraendert zum ExitCode des Helpers.
+Bei MSBuild stehen die Helper-Optionen vor der Projektdatei. **Alle Argumente nach der uebergebenen Projektdatei werden unveraendert als einzelne Argumente an MSBuild weitergereicht**, einschliesslich `-p:...`, eingebetteter Anfuehrungszeichen und leerer Argumente. So können Skripte für einen Testbuild gezielt einzelne Werte wie das Ausgabeverzeichnis überschreiben. MSBuild erhaelt die aufgeloeste `.dproj` oder die angegebene `.groupproj`. Es wird direkt gestartet. Seine Standardausgabe und Fehlerausgabe laufen direkt durch. Die Rückgabewerte stehen unter [Exitcodes](#exitcodes).
 
 Bei Einzelprojekten verwenden fehlende `-P`/`-C` die in der DPROJ gespeicherte Plattform/Konfiguration. Explizite Werte werden gegen die Projektangaben geprueft. MSBuild benoetigt mindestens Delphi 2007; die aelteren IDEs bleiben im Katalog enthalten.
 
@@ -85,6 +85,18 @@ Bei `.groupproj` führt MSBuild `-Build`, `-Make`, `-Compile` oder `-Clean` für
 Beispiele: `20.5` passt zu Delphi 13; bei installierten Versionen 12 und 14 gewinnt deshalb die 14. `20.3` passt sowohl zu Delphi 12 als auch 13: sind beide installiert, gewinnt 13; sind nur 12 und 14 installiert, gewinnt die genau passende 12. Unbekannte Projektformate verwenden die naechste bekannte Formatzuordnung. Die Erkennung zukuenftiger Installationen funktioniert weiterhin unabhaengig davon.
 
 Fehlende/leere `ProjectVersion` wird als Delphi-2007-Format behandelt. Ungueltige Werte liefern einen Aufruffehler. Die Bestandteile werden als Ganzzahlen gelesen: `20.10` liegt nach `20.9`. Die Projektdaten werden dabei ausschliesslich gelesen. `Project` funktioniert auch mit den Befehlen `-Build` und `-Clean`.
+
+### Build-Ausgabe
+
+Die Schalter stehen vor der Projektdatei und setzen die gleichnamige MSBuild-Ausgabestufe. Ohne Schalter gilt die normale Ausgabe.
+
+| Schalter | MSBuild-Compileroptionen | Direkter DCC-Aufruf | Ausgabe des Helpers |
+| --- | --- | --- | --- |
+| `-Quiet` | `DCC_Hints=false`, `DCC_Warnings=false` | `-Q -H- -W-` | Routineausgaben ausgeblendet |
+| `-Minimal` | `DCC_Hints=false` | `-H-` | Kurze Build-Zeile |
+| `-Detailed`, `-Diagnostic` | Projektvorgaben | Compiler-Vorgaben | Helper-Version und Prozesskommandozeile |
+
+Explizite MSBuild- oder DCC-Argumente nach der Projektdatei können die Vorgaben für das jeweilige Build-Werkzeug überschreiben. Compilerfehler, die `-DryRun`-Vorschau und der mit `-KeepCFG` angeforderte Pfad bleiben sichtbar. Beim IDE-Build steuern die Schalter die Helper-Ausgabe. Die IDE verwendet ihre gespeicherten Compiler- und Logeinstellungen.
 
 ## Direktbuild aus `.dpr` oder `.dpk`
 
@@ -104,7 +116,7 @@ Ein direkter `.dpk`-Build unterstützt `-Register` vor dem Quellnamen. Die Regis
 
 ## Build über die IDE
 
-Bei erkannter Delphi Community Edition verwendet der Helper für `-Build`, `-Compile` und `-Make` automatisch `bds.exe`. Er liest `Edition` für die gewählte Installation und erkennt `Community` sowie ab Delphi 10.3 die interne CE-Kennung `Starter`. Bei älteren Starter-Installationen wählt der Helper den IDE-Weg, wenn `dcc32.exe` fehlt oder beim kurzen Hilfeaufruf meldet, dass Kommandozeilen-Builds gesperrt sind. `-IDE` vor der Projektdatei wählt den IDE-Weg ausdrücklich. Der Helper startet die gewählte IDE mit `-b` für `-Build` oder `-m` für `-Compile` und `-Make`. Das funktioniert mit Einzelprojekt und Projektgruppe. Das automatisch erzeugte IDE-Log erscheint in der Konsolenausgabe. Der Helper übernimmt den Exitcode der gestarteten IDE.
+Bei erkannter Delphi Community Edition verwendet der Helper für `-Build`, `-Compile` und `-Make` automatisch `bds.exe`. Er liest `Edition` für die gewählte Installation und erkennt `Community` sowie ab Delphi 10.3 die interne CE-Kennung `Starter`. Bei älteren Starter-Installationen wählt der Helper den IDE-Weg, wenn `dcc32.exe` fehlt oder beim kurzen Hilfeaufruf meldet, dass Kommandozeilen-Builds gesperrt sind. `-IDE` vor der Projektdatei wählt den IDE-Weg ausdrücklich. Der Helper startet die gewählte IDE mit `-b` für `-Build` oder `-m` für `-Compile` und `-Make`. Das funktioniert mit Einzelprojekt und Projektgruppe. Das automatisch erzeugte IDE-Log erscheint in der Konsolenausgabe.
 
 ```bat
 DelphiCompileHelper -Build 13 "Projekt.dproj"
@@ -208,7 +220,7 @@ Wie alle Helper-Optionen stehen `-NoSyncEnvFiles` beziehungsweise `-SyncEnvFiles
 
 Bei Textdateien erkennt der Helper die Eingabekodierung automatisch. Eine BOM hat Vorrang. Ohne BOM verwendet er gültiges UTF-8, sonst Windows-ANSI. Für mehrdeutige Altdateien lässt sich die Eingabekodierung mit `-Encoding ANSI` oder `-Encoding UTF8` vorgeben. Die Ausgabe erzeugt Delphis DFM-Writer mit seinen Einrückungen und Zeilenumbrüchen. Er schreibt eine UTF-8-BOM, wenn Bezeichner außerhalb von ASCII vorkommen.
 
-## Packages registrieren, abfragen und deregistrieren
+## Packages registrieren und verwalten
 
 ```powershell
 # Nach erfolgreichem Build registrieren; Helper-Optionen immer VOR dem Projekt.
@@ -219,6 +231,8 @@ Bei Textdateien erkennt der Helper die Eingabekodierung automatisch. Eine BOM ha
 .\DelphiCompileHelper.exe -Register -Versions 12,13 -Profiles BDS -DryRun "C:\Packages\*.bpl"
 .\DelphiCompileHelper.exe -Register -Versions 13 -Profiles BDS,MeinProfil "C:\Win32\Design370.bpl" "C:\Win64\Design370.bpl"
 .\DelphiCompileHelper.exe -Register -Versions 13 -P Win64 -C Release Package.dpr
+.\DelphiCompileHelper.exe -Register 13 -IDEPackage -DryRun "C:\Packages\Design370.bpl"
+.\DelphiCompileHelper.exe -Register 13 -Force -DryRun "C:\NewPackages\Design370.bpl"
 
 # Ohne Pfad nur im Registry-Katalog suchen; mit Pfad auch die Datei pruefen.
 .\DelphiCompileHelper.exe -IsRegistered "Design370.bpl"
@@ -228,18 +242,48 @@ Bei Textdateien erkennt der Helper die Eingabekodierung automatisch. Eine BOM ha
 
 # Deregistrieren ignoriert den Pfad: auch verschobene/geloeschte BPLs entfernen.
 .\DelphiCompileHelper.exe -Unregister -Versions 13 -Profiles BDS -DryRun "Z:\alter-Pfad\Design370.bpl"
-.\DelphiCompileHelper.exe -Unregister -Versions 13 -P Win64 "Design?*.bpl"
+.\DelphiCompileHelper.exe -Unregister 13:x64 "Design?*.bpl"
+
+# Aktivierung bekannter Packages im gewählten IDE-Profil.
+.\DelphiCompileHelper.exe -Disable 13-Test -DryRun "Design?*.bpl"
+.\DelphiCompileHelper.exe -Enable 13-Test "Design370.bpl"
+.\DelphiCompileHelper.exe -IsEnabled 13-Test "Design370.bpl"
 ```
 
-`-Register` funktioniert eigenstaendig oder zusammen mit `-Make`/`-Compile`/`-Build`; nach einem fehlgeschlagenen Build wird nichts registriert. `-Register 13`, `-Register -Version 13` und `-Register -Versions=13` sind gleichwertig. `-Register`, `-IsRegistered` und `-Unregister` akzeptieren auch eine kommaseparierte Auswahl aus `-List` sowie `Newest` und `All`. `-Profile` und `-Profiles` wählen die Profile für Versionsangaben ohne Profilzusatz. Ohne Profilangabe gilt bei `-Register`, `-Unregister` und `-IsRegistered` jeweils `BDS`. `-Profiles All` schließt alle vorhandenen Profile ein. `13-Test` wählt das Profil `Test` direkt und entspricht `13 -Profile Test`. Ohne Versionsangabe gilt weiterhin `All` für alle kompatiblen IDE-Versionen. Beim kombinierten Build gilt die jeweilige Profilangabe für den Befehl, nach dem sie steht. `-P Win32`/`x86` oder `-P Win64`/`x64` begrenzt die Zielarchitektur; ohne diese Angabe werden beide beruecksichtigt. Namen wie `13:x64` in `-Versions` waehlen gezielt die x64-IDE.
+- `-Version` oder `-Versions` wählt die Delphi-IDE-Version. Für Paketbefehle sind Listen wie `12,13` möglich. Ohne Angabe gilt `All` für alle kompatiblen IDE-Versionen.
+- `-Profile` oder `-Profiles` ergänzt Versionen ohne Profilzusatz. Ohne Angabe gilt `BDS`, mit `-Profiles All` werden alle Profile berücksichtigt. `13-Test` wählt das Profil direkt und entspricht `13 -Profile Test`.
+- Bei Projekteingaben wählt `-C` die Konfiguration, deren Ausgabepfad ausgewertet wird. `-P Win32` oder `-P Win64` wählt die Plattform und begrenzt auch bei direkten BPL-Eingaben die IDE-Architektur. Der Versionszusatz in `13:x64` wählt die x64-IDE direkt.
+
+`-Register` funktioniert eigenständig oder nach einem erfolgreichen `-Make`, `-Compile` oder `-Build`. In kombinierten Aufrufen gilt die Profilangabe für den Befehl, nach dem sie steht.
 
 **All bedeutet alle kompatiblen IDEs.** Eine mit Delphi 13 erstellte BPL wird nur in Delphi 13 registriert, eine Win64-BPL nur in einer x64-IDE. Es erfolgt keine Cross-Version-Registrierung und kein automatisches Kompilieren fuer weitere Delphi-Versionen. Die Version wird offline aus Compilerkennung, Package-Abhaengigkeiten und PE-Imports gelesen, auch wenn der Dateiname keinen Versionssuffix hat. Die BPL wird dabei nicht ausgefuehrt. Nur wenn diese Informationen fehlen, kann eine explizit gewaehlte einzelne Delphi-Version als Vorgabe dienen; widerspruechliche erkannte Versionen werden abgewiesen. Reine Runtime-Packages werden beim Registrieren uebersprungen; sie muessen als Abhaengigkeiten weiterhin erreichbar sein.
 
 Bei einem Projekt werden `.dpr`/`.dpk` auf die gleichnamige `.dproj` aufgeloest. MSBuild wertet die tatsaechlichen geerbten und importierten Ausgabeeinstellungen fuer Konfiguration und Plattform aus, ohne das Projekt zu bauen. Dazu wird .NET Framework 4 MSBuild benoetigt. Anschliessend werden die vorhandenen, kompatiblen DesignTime-BPLs in `DCC_BplOutput` untersucht, ersatzweise in `DCC_ExeOutput`; Unterordner werden nicht rekursiv durchsucht. Bei Package-Projekten wird das eigene Package anhand der BPL-internen Identitaet beziehungsweise des exakten MSBuild-Ausgabeziels ausgewaehlt. Bei eigenstaendigen Aufrufen mit einem EXE-/DPR-Projekt werden alle passenden DesignTime-BPLs dieses Ausgabeverzeichnisses beruecksichtigt. Die automatische Registrierung nach einem Build verlangt ein Package-Projekt. Standalone-Projektbefehle pruefen ohne `-P` beide aktivierten Windows-Plattformen. Ohne `-C` gilt die gespeicherte Konfiguration. Nach dem Build gelten auch dessen weitergereichte `/p:`-Properties fuer die Ausgabesuche. Quelldirektiven wie `{$LIBSUFFIX AUTO}` stoeren die Suche nicht, da die vorhandenen BPL-Dateien ausgewertet werden.
 
-BPL-Muster erlauben `*` und `?` im Dateinamen. Mehrere Eingaben werden als getrennte Argumente uebergeben; Pfade mit Leerzeichen muessen zitiert werden. `-IsRegistered Design370.bpl` und reine Dateinamenmuster durchsuchen die Registry, ohne eine Datei vorauszusetzen. Ein Pfad wie `.\Design370.bpl` verlangt eine vorhandene gueltige BPL und prueft den exakten registrierten Pfad sowie Compiler und Architektur. Die tabulatorgetrennte Statusausgabe unterscheidet `Registered`, `Disabled`, `Missing`, `Incompatible`, `Runtime only` und `Unknown compiler`. Eine Abfrage bestaetigt die Registry-Konfiguration, nicht das tatsaechliche Laden des Packages in einer laufenden IDE.
+BPL-Muster erlauben `*` und `?` im Dateinamen. Mehrere Eingaben werden als getrennte Argumente uebergeben; Pfade mit Leerzeichen muessen zitiert werden. `-IsRegistered Design370.bpl` und reine Dateinamenmuster durchsuchen die Registry, ohne eine Datei vorauszusetzen. Ein Pfad wie `.\Design370.bpl` verlangt eine vorhandene gueltige BPL und prueft den exakten registrierten Pfad sowie Compiler und Architektur. Die tabulatorgetrennte Ausgabe hat die Spalten `IDE`, `Status`, `Type` und `Package`. `Type` enthält `IDE` für IDE-Packages und `User` für User-Packages. Ohne Registry-Treffer bleibt die Spalte leer. Eine Abfrage bestaetigt die Registry-Konfiguration, nicht das tatsaechliche Laden des Packages in einer laufenden IDE.
 
-Registriert wird mit absolutem BPL-Pfad unter `HKCU\<IDE-Profil>\Known Packages` fuer die 32-Bit-IDE und `Known Packages x64` fuer die 64-Bit-IDE. Passende Eintraege in `Disabled Packages` werden zum Aktivieren entfernt. Die Dateien werden weder verschoben noch kopiert; Aenderungen gelten beim naechsten IDE-Start. Gleichnamige Packages an anderen Pfaden im selben IDE-Profil muessen vor der CLI-Registrierung explizit deregistriert werden. Deregistrierung entfernt passende Known-/Disabled-Eintraege einschliesslich IDE-Packages und loescht keine BPL-Dateien. `-DryRun` zeigt die geplanten Registry-Aenderungen ohne sie auszufuehren; zusammen mit `-Compile` findet der Build trotzdem statt.
+`-Disable` markiert bereits registrierte Packages als deaktiviert. `-Enable` entfernt die passende Markierung. Beide Befehle berücksichtigen wie `-Unregister` sowohl IDE- als auch User-Packages und akzeptieren BPL-Namen und Masken ohne Pfad. `-IsRegistered` findet auch deaktivierte Registrierungen. `-IsEnabled` prüft zusätzlich, ob die Registrierung aktiviert ist.
+
+`-Register` legt neue Einträge unter `Known Packages` beziehungsweise `Known Packages x64` an. Mit `-IDEPackage` verwendet der Helper `Known IDE Packages` beziehungsweise `Known IDE Packages x64` unter HKCU. Bei Build + Register stehen `-IDEPackage` und `-Force` vor der Projektdatei. `-Force` ersetzt einen gleichnamigen Eintrag an einem anderen Pfad innerhalb derselben Kategorie, desselben IDE-Profils und derselben Architektur. `-DryRun` zeigt die Entfernung des alten Registry-Eintrags und die neue Registrierung. Ein gleichnamiger Eintrag in der anderen Kategorie führt auch mit `-Force` zu einem Fehler. Eine erneute Registrierung derselben BPL in derselben Kategorie ist möglich. Registrieren entfernt passende Deaktivierungsmarkierungen. Deregistrieren entfernt die passenden Known- und Disabled-Einträge. Die BPL-Dateien bleiben am ursprünglichen Ort. Änderungen gelten beim nächsten IDE-Start. `-DryRun` zeigt die geplanten Änderungen für `-Register`, `-Unregister`, `-Enable` und `-Disable`. In kombinierten Aufrufen findet der Build weiterhin statt.
+
+## Exitcodes
+
+| Code | Bedeutung |
+| --- | --- |
+| `0` | Erfolg. Bei Statusabfragen hat jede Eingabe mindestens einen Treffer im angefragten Zustand. |
+| `1` | Fehler, etwa ungültige Argumente, fehlende Versionsinformationen, eine ungültige BPL, ein Registrierungskonflikt oder ein Lese- oder Schreibfehler. Auch eine fehlende oder unlesbare `rsvars.bat` der ausgewählten Installation fällt hierunter. |
+| `2` | Für mindestens einen Namen oder eine Maske fehlt ein passender Registry-Eintrag, oder für die ausgewählte IDE fehlt eine kompatible BPL in der Eingabe oder im ermittelten Projektausgabepfad. |
+| `3` | Eine angegebene Eingabedatei oder die benötigte gleichnamige `.dproj` fehlt, oder eine Dateimaske hat keine Dateitreffer. Unterstützte DCC- und Ressourcen-Fallbacks greifen weiterhin. |
+| `4` | Die angefragte Delphi-Version, IDE-Architektur oder das Profil wurde nicht gefunden. Das gilt auch, wenn der Befehl eine installierte IDE voraussetzt und keine verfügbar ist. |
+| `5` | Für künftige Verwendung durch den Helper reserviert. |
+
+`-Help` und ein alleinstehendes `-Version` liefern bei normaler Ausgabe `0` ohne Delphi-Installation. Auch eine leere `-List` liefert `0`.
+
+Bei Paketbefehlen liefern Namen und Masken für die Registry-Suche `2`, wenn kein passender Eintrag gefunden wird. Eine fehlende BPL-Datei beim Registrieren oder einem pfadbasierten Statusaufruf ergibt `3`. `-IsRegistered` zählt deaktivierte Einträge, `-IsEnabled` nur aktivierte.
+
+Liefert der direkt gestartete MSBuild-, DCC- oder BDS-Prozess `2` bis `5`, gibt der Helper `1` zurück und nennt den ursprünglichen Code in der Fehlermeldung. Alle anderen Codes werden unverändert weitergegeben. Meldungsnummern wie `F1026` oder `MSB1009` stehen im Build-Log. Nach einem erfolgreichen Build kann `-Register` immer noch einen eigenen Fehlercode liefern, etwa `2` bei fehlender kompatibler Ausgabe-BPL. In PowerShell steht der Code in `$LASTEXITCODE`.
+
+Der Register-Helper verwendet für Startfehler dieselben Codes. Den Zustand einzelner Packages zeigt die Oberfläche.
 
 ## DelphiRegisterHelper
 
@@ -274,8 +318,6 @@ msbuild DelphiCompileHelper\DelphiCompileHelper.dproj /t:Build /p:Config=Release
 ```
 
 Release/Win32 erzeugt `DelphiCompileHelper.exe` im Hauptverzeichnis. MSBuild bindet `DelphiCompileHelper.manifest` als Ressource ein. Fuer einen direkten DCC-Build im Verzeichnis `DelphiCompileHelper/` erzeugt `brcc32 DelphiCompileHelper.rc` dieselbe Ressource. Das Manifest enthaelt asInvoker, longPathAware und OSCompatibility fuer Vista, 7, 8, 8.1 sowie Windows 10/11.
-
-Eigene Aufruffehler liefern ExitCode 2; Start-/Laufzeitfehler liefern 1. Ein MSBuild-Fehler wird unveraendert durchgereicht. Nach einem erfolgreichen Build kann eine angeforderte Package-Registrierung noch fehlschlagen. Eine Abfrage liefert 0, wenn jeder Suchbegriff mindestens einen aktivierten passenden Eintrag hat, sonst 1; ungueltige BPL-Dateien liefern 2.
 
 Weitere Referenzen: [64-Bit-IDE und Package-Registry](https://docwiki.embarcadero.com/RADStudio/Florence/en/64-bit_IDE), [Package- und Compiler-Versionen](https://docwiki.embarcadero.com/RADStudio/Florence/en/Compiler_Versions).
 

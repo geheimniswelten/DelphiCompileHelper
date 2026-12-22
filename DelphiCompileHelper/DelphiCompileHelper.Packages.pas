@@ -14,6 +14,8 @@ type
 
   TPackageTargets = TArray<TPackageTarget>;
 
+  TPackageRegistryKind = (prAuto, prUser, prIDE);
+
   TPackageRegistration = record
     Registered, Enabled: Boolean;
     RegisteredPath, Description: string;
@@ -26,17 +28,19 @@ type
   end;
 
 function  ReadPackageInfo(const FileName: string): TPackageInfo;
-function  ReadPackageRegistration(const Target: TPackageTarget; const FileName: string; IgnorePath: Boolean = False): TPackageRegistration;
+function  ReadPackageRegistration(const Target: TPackageTarget; const FileName: string; IgnorePath: Boolean=False): TPackageRegistration;
 procedure ExpandPackageSpecs(Specs, Files: TStrings);
-procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean; CompilerOverride: Integer = 0; Quiet: Boolean = False);
-procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean; Quiet: Boolean = False);
-function  QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer = 0): Boolean;
+procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean; CompilerOverride: Integer=0; Quiet: Boolean=False; RegistryKind: TPackageRegistryKind=prAuto; Force: Boolean=False);
+procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean; Quiet: Boolean=False);
+procedure SetPackagesEnabled(Specs: TStrings; const Targets: TPackageTargets; Enabled, DryRun: Boolean);
+function  QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer=0; RequireEnabled: Boolean=True): Boolean;
 
 implementation
 
 uses
   Winapi.Windows, System.SysUtils, System.StrUtils, System.IOUtils,
-  System.AnsiStrings, System.Generics.Collections, System.Win.Registry;
+  System.AnsiStrings, System.Generics.Collections, System.Win.Registry,
+  DelphiCompileHelper.ExitCodes;
 
 type
   TImageRange = record
@@ -120,9 +124,15 @@ begin
   FFileName := ExpandFileName(FileName);
   if not SameText(ExtractFileExt(FFileName), '.bpl') then
     Invalid('A .bpl file is required.');
-  if not FileExists(FFileName) then
-    Invalid('Package file not found.');
-  FBytes := TFile.ReadAllBytes(FFileName);
+  RequireInputFile(FFileName);
+  try
+    FBytes := TFile.ReadAllBytes(FFileName);
+  except
+    on E: EInOutError do begin
+      RequireInputFile(FFileName);
+      raise;
+    end;
+  end;
   if U16(0) <> $5A4D then
     Invalid('Missing MZ signature.');
   CheckRange(0, 64);
@@ -288,7 +298,7 @@ var
 begin
   Result := 0;
   Base := LowerCase(Name);
-  if EndsStr('.bpl', Base) or EndsStr('.dcp', Base) then
+  if MatchStr(ExtractFileExt(Base), ['.bpl', '.dcp']) then
     Base := ChangeFileExt(Base, '');
   Start := Length(Base);
   while (Start > 0) and CharInSet(Base[Start], ['0'..'9']) do
@@ -490,7 +500,7 @@ end;
 
 function HasWildcard(const Spec: string): Boolean;
 begin
-  Result := (Pos('*', Spec) <> 0) or (Pos('?', Spec) <> 0);
+  Result := ContainsStr(Spec, '*') or ContainsStr(Spec, '?');
 end;
 
 procedure ExpandPackageSpecs(Specs, Files: TStrings);
@@ -516,21 +526,29 @@ begin
         raise EArgumentException.CreateFmt('Use wildcards in the BPL filename only: %s', [Spec]);
       Found := False;
       Code := FindFirst(Path, faAnyFile, Search);
-      if Code = 0 then
-        try
-          repeat
-            if (Search.Attr and faDirectory = 0) and SameText(ExtractFileExt(Search.Name), '.bpl') then begin
-              Candidate := ExtractFilePath(Path) + Search.Name;
-              Matches.Add(Candidate);
-              Found := True;
-            end;
-            Code := FindNext(Search);
-          until Code <> 0;
-        finally
-          FindClose(Search);
-        end;
+      case Code of
+        0:
+          try
+            repeat
+              if (Search.Attr and faDirectory = 0) and SameText(ExtractFileExt(Search.Name), '.bpl') then begin
+                Candidate := ExtractFilePath(Path) + Search.Name;
+                Matches.Add(Candidate);
+                Found := True;
+              end;
+              Code := FindNext(Search);
+            until Code <> 0;
+            if Code <> ERROR_NO_MORE_FILES then
+              RaiseLastOSError(Code, Path);
+          finally
+            FindClose(Search);
+          end;
+        ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_NO_MORE_FILES:
+          ; // No files match this pattern.
+        else
+          RaiseLastOSError(Code, Path);
+      end;
       if not Found then
-        raise EArgumentException.CreateFmt('No .bpl files match %s.', [Spec]);
+        FailWithExit(Format('No .bpl files match %s.', [Spec]), HelperInputNotFound);
     end;
     Files.Assign(Matches);
   finally
@@ -543,8 +561,7 @@ begin
   if Override = 0 then
     Exit;
   if (Info.Compiler <> 0) and (Info.Compiler <> Override) then
-    raise EArgumentException.CreateFmt('%s was compiled with Delphi compiler %d, which does not match %d.',
-      [Info.FileName, Info.Compiler, Override]);
+    FailWithExit(Format('%s was compiled with Delphi compiler %d, which does not match %d.', [Info.FileName, Info.Compiler, Override]), HelperNoMatch);
   Info.Compiler := Override;
 end;
 
@@ -572,7 +589,7 @@ begin
     if Base <> '' then
       Result := Base + Copy(Result, EndMacro + 1, MaxInt);
   end;
-  if Pos('%', Result) <> 0 then begin
+  if ContainsStr(Result, '%') then begin
     Size := ExpandEnvironmentStrings(PChar(Result), nil, 0);
     if Size <> 0 then begin
       SetLength(Expanded, Size);
@@ -586,7 +603,7 @@ end;
 
 function IsPathSpec(const Spec: string): Boolean;
 begin
-  Result := (Pos('\', Spec) <> 0) or (Pos('/', Spec) <> 0) or (Pos(':', Spec) <> 0);
+  Result := ContainsStr(Spec, '\') or ContainsStr(Spec, '/') or ContainsStr(Spec, ':');
 end;
 
 function SamePackagePath(const ValueName, FileName: string; const Target: TPackageTarget): Boolean;
@@ -633,16 +650,23 @@ begin
   Result := SameText(Entry, Other) or SameText(PathForEntry(Entry, Target), PathForEntry(Other, Target));
 end;
 
-procedure ReadKnownAndDisabled(const Target: TPackageTarget; Known, Disabled: TStrings);
+type
+  TPackageRegistryLayout = record
+    FirstIDEKnown, FirstIDEDisabled: Integer;
+  end;
+
+function ReadKnownAndDisabled(const Target: TPackageTarget; Known, Disabled: TStrings): TPackageRegistryLayout;
 var
   Names: TStringList;
 begin
   Names := TStringList.Create;
   try
     RegistryValues(PackageSubKey(Target, KnownPackages), Known);
+    Result.FirstIDEKnown := Known.Count;
     RegistryValues(PackageSubKey(Target, KnownIDEPackages), Names);
     Known.AddStrings(Names);
     RegistryValues(PackageSubKey(Target, DisabledPackages), Disabled);
+    Result.FirstIDEDisabled := Disabled.Count;
     RegistryValues(PackageSubKey(Target, DisabledIDEPackages), Names);
     Disabled.AddStrings(Names);
   finally
@@ -668,8 +692,7 @@ begin
     Registry.RootKey := HKEY_CURRENT_USER;
     for var SubKey in TArray<string>.Create(KnownPackages, KnownIDEPackages,
       DisabledPackages, DisabledIDEPackages) do
-      if Registry.OpenKeyReadOnly(PackageSubKey(Target, SubKey)) and
-        Registry.ValueExists(Entry) and (Registry.GetDataType(Entry) in [rdString, rdExpandString]) then
+      if Registry.OpenKeyReadOnly(PackageSubKey(Target, SubKey)) and Registry.ValueExists(Entry) and (Registry.GetDataType(Entry) in [rdString, rdExpandString]) then
         Exit(Registry.ReadString(Entry));
   finally
     Registry.Free;
@@ -724,13 +747,30 @@ begin
   end;
 end;
 
-procedure SelectRegistrationEntry(const Target: TPackageTarget; const Info: TPackageInfo; out Key, ValueName: string);
+procedure OpenPackageKey(Registry: TRegistry; const Key: string; CanCreate: Boolean);
+begin
+  if not Registry.OpenKey(Key, CanCreate) then
+    raise EOSError.CreateFmt('Cannot open HKCU\%s for writing: %s', [Key, Registry.LastErrorMsg]);
+end;
+
+procedure RemovePackageValue(Registry: TRegistry; const ValueName: string);
+begin
+  if not Registry.DeleteValue(ValueName) and (Registry.LastError <> ERROR_FILE_NOT_FOUND) then
+    raise EOSError.CreateFmt('Cannot remove %s from HKCU\%s: %s', [ValueName, Registry.CurrentPath, Registry.LastErrorMsg]);
+end;
+
+procedure SelectRegistrationEntry(const Target: TPackageTarget; const Info: TPackageInfo;
+  RegistryKind: TPackageRegistryKind; Force: Boolean; out Key, ValueName: string; Replaced: TStrings = nil);
 var
   Entries: TStringList;
   Candidate: string;
+  Found: Boolean;
 begin
-  Key := PackageSubKey(Target, KnownPackages);
+  Key := PackageSubKey(Target, IfThen(RegistryKind = prIDE, KnownIDEPackages, KnownPackages));
   ValueName := Info.FileName;
+  Found := False;
+  if Assigned(Replaced) then
+    Replaced.Clear;
   Entries := TStringList.Create;
   try
     for var SubKey in TArray<string>.Create(KnownIDEPackages, KnownPackages) do begin
@@ -739,11 +779,17 @@ begin
       for var Entry in Entries do begin
         if not SameText(PackageBaseName(Entry), PackageBaseName(Info.FileName)) then
           Continue;
-        if not SamePackagePath(Entry, Info.FileName, Target) then
-          raise EArgumentException.CreateFmt('%s already has a package named %s at %s.',
-            [Target.Name, PackageBaseName(Info.FileName), PathForEntry(Entry, Target)]);
+        if ((RegistryKind <> prAuto) or Found) and not SameText(Key, Candidate) then
+          raise EArgumentException.CreateFmt('%s already has %s registered in HKCU\%s.', [Target.Name, PackageBaseName(Entry), Candidate]);
+        if SamePackagePath(Entry, Info.FileName, Target) then
+          ValueName := Entry
+        else if not Force then
+          raise EArgumentException.CreateFmt('%s already has a package named %s at %s. Use -Force to replace it.',
+            [Target.Name, PackageBaseName(Info.FileName), PathForEntry(Entry, Target)])
+        else if Assigned(Replaced) then
+          Replaced.Add(Entry);
         Key := Candidate;
-        ValueName := Entry;
+        Found := True;
       end;
     end;
   finally
@@ -751,17 +797,18 @@ begin
   end;
 end;
 
-procedure ApplyRegistration(const Target: TPackageTarget; const Info: TPackageInfo);
+procedure ApplyRegistration(const Target: TPackageTarget; const Info: TPackageInfo; RegistryKind: TPackageRegistryKind; Force: Boolean);
 var
   KnownRegistry, DisabledRegistry, DisabledIDERegistry: TRegistry;
   Key, ValueName, DisabledKey: string;
-  Disabled, DisabledIDE: TStringList;
+  Disabled, DisabledIDE, Replaced: TStringList;
 
   procedure PrepareDisabled(Registry: TRegistry; const Key: string; Entries: TStrings);
   begin
     RegistryValues(Key, Entries);
+    // Clear stale markers by name, including markers for a previous path.
     for var I := Entries.Count - 1 downto 0 do
-      if not SamePackagePath(Entries[I], Info.FileName, Target) then
+      if not SameText(PackageBaseName(Entries[I]), PackageBaseName(ValueName)) then
         Entries.Delete(I);
     if (Entries.Count > 0) and not Registry.OpenKey(Key, False) then
       raise EOSError.CreateFmt('Cannot open HKCU\%s for writing: %s', [Key, Registry.LastErrorMsg]);
@@ -771,18 +818,18 @@ var
   begin
     for var Entry in Entries do
       if not Registry.DeleteValue(Entry) and (Registry.LastError <> ERROR_FILE_NOT_FOUND) then
-        raise EOSError.CreateFmt('Cannot enable %s in HKCU\%s: %s',
-          [Info.FileName, Registry.CurrentPath, Registry.LastErrorMsg]);
+        raise EOSError.CreateFmt('Cannot enable %s in HKCU\%s: %s', [Info.FileName, Registry.CurrentPath, Registry.LastErrorMsg]);
   end;
 
 begin
-  SelectRegistrationEntry(Target, Info, Key, ValueName);
   KnownRegistry := TRegistry.Create(KEY_SET_VALUE);
   DisabledRegistry := TRegistry.Create(KEY_SET_VALUE);
   DisabledIDERegistry := TRegistry.Create(KEY_SET_VALUE);
   Disabled := TStringList.Create;
   DisabledIDE := TStringList.Create;
+  Replaced := TStringList.Create;
   try
+    SelectRegistrationEntry(Target, Info, RegistryKind, Force, Key, ValueName, Replaced);
     KnownRegistry.RootKey := HKEY_CURRENT_USER;
     DisabledRegistry.RootKey := HKEY_CURRENT_USER;
     DisabledIDERegistry.RootKey := HKEY_CURRENT_USER;
@@ -790,12 +837,14 @@ begin
     PrepareDisabled(DisabledRegistry, DisabledKey, Disabled);
     DisabledKey := PackageSubKey(Target, DisabledIDEPackages);
     PrepareDisabled(DisabledIDERegistry, DisabledKey, DisabledIDE);
-    if not KnownRegistry.OpenKey(Key, True) then
-      raise EOSError.CreateFmt('Cannot open HKCU\%s for writing: %s', [Key, KnownRegistry.LastErrorMsg]);
+    OpenPackageKey(KnownRegistry, Key, True);
     KnownRegistry.WriteString(ValueName, Info.Description);
+    for var OldEntry in Replaced do
+      RemovePackageValue(KnownRegistry, OldEntry);
     Enable(DisabledRegistry, Disabled);
     Enable(DisabledIDERegistry, DisabledIDE);
   finally
+    Replaced.Free;
     DisabledIDE.Free;
     Disabled.Free;
     DisabledIDERegistry.Free;
@@ -809,7 +858,22 @@ begin
   Result := (Target.Key <> '') and (Target.Compiler = Info.Compiler) and (Target.X64 = Info.X64);
 end;
 
-procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean; CompilerOverride: Integer; Quiet: Boolean);
+function AcquirePackageRegistrationLock: THandle;
+var
+  ErrorCode: DWORD;
+begin
+  Result := CreateMutex(nil, False, 'Local\DelphiCompileHelper.PackageRegistration');
+  if Result = 0 then
+    RaiseLastOSError;
+  if WaitForSingleObject(Result, INFINITE) = WAIT_FAILED then begin
+    ErrorCode := GetLastError;
+    CloseHandle(Result);
+    RaiseLastOSError(ErrorCode);
+  end;
+end;
+
+procedure RegisterPackages(Files: TStrings; const Targets: TPackageTargets; DryRun: Boolean;
+  CompilerOverride: Integer; Quiet: Boolean; RegistryKind: TPackageRegistryKind; Force: Boolean);
 type
   TRegistration = record
     Target: TPackageTarget;
@@ -817,15 +881,22 @@ type
   end;
 var
   Plan: TList<TRegistration>;
-  Expanded: TStringList;
+  Expanded, Replaced: TStringList;
+  Lock: THandle;
   Item: TRegistration;
   Info: TPackageInfo;
   Found: Boolean;
   Key, ValueName: string;
 begin
+  if Length(Targets) = 0 then
+    FailWithExit('No matching installed IDEs.', HelperIDENotFound);
   Expanded := TStringList.Create;
   Plan := TList<TRegistration>.Create;
+  Replaced := TStringList.Create;
+  Lock := 0;
   try
+    if not DryRun then
+      Lock := AcquirePackageRegistrationLock;
     ExpandPackageSpecs(Files, Expanded);
     for var FileName in Expanded do begin
       Info := ReadPackageInfo(FileName);
@@ -841,7 +912,7 @@ begin
       Found := False;
       for var Target in Targets do
         if IsCompatible(Target, Info) then begin
-          SelectRegistrationEntry(Target, Info, Key, ValueName);
+          SelectRegistrationEntry(Target, Info, RegistryKind, Force, Key, ValueName);
           for var Pending in Plan do
             if SameText(Pending.Target.Key, Target.Key) and (Pending.Target.X64 = Target.X64) and
               SameText(PackageBaseName(Pending.Info.FileName), PackageBaseName(Info.FileName)) and
@@ -854,23 +925,30 @@ begin
           Found := True;
         end;
       if not Found then
-        raise EArgumentException.CreateFmt('No selected IDE matches the compiler and architecture of %s.', [Info.FileName]);
+        FailWithExit(Format('No selected IDE matches the compiler and architecture of %s.', [Info.FileName]), HelperNoMatch);
     end;
     if Plan.Count = 0 then
-      raise EArgumentException.Create('No design-time packages to register.');
+      FailWithExit('No design-time packages to register.', HelperNoMatch);
     for Item in Plan do begin
       if not DryRun then
-        ApplyRegistration(Item.Target, Item.Info);
+        ApplyRegistration(Item.Target, Item.Info, RegistryKind, Force);
       if not Quiet then begin
-        if DryRun then
-          Write('Would register')
-        else
+        SelectRegistrationEntry(Item.Target, Item.Info, RegistryKind, Force, Key, ValueName, Replaced);
+        if DryRun then begin
+          for var OldEntry in Replaced do
+            WriteLn('Would remove old registration', #9, Item.Target.Name, #9, OldEntry, #9, 'HKCU\', Key);
+          Write('Would register');
+        end else
           Write('Registered');
-        SelectRegistrationEntry(Item.Target, Item.Info, Key, ValueName);
         WriteLn(#9, Item.Target.Name, #9, ValueName, #9, 'HKCU\', Key);
       end;
     end;
   finally
+    if Lock <> 0 then begin
+      ReleaseMutex(Lock);
+      CloseHandle(Lock);
+    end;
+    Replaced.Free;
     Plan.Free;
     Expanded.Free;
   end;
@@ -912,33 +990,33 @@ begin
   Result := PatternIndex > Length(Pattern);
 end;
 
-procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean; Quiet: Boolean);
 type
-  TRemoval = record
-    Target, Key, ValueName: string;
+  TPackageRegistryEntry = record
+    Target: TPackageTarget;
+    Key, SubKey, ValueName: string;
   end;
-const
-  PackageKeys: array[0..3] of string = (KnownPackages, KnownIDEPackages,
-    DisabledPackages, DisabledIDEPackages);
+
+function FindPackageEntries(Specs: TStrings; const Targets: TPackageTargets;
+  const SubKeys: array of string): TArray<TPackageRegistryEntry>;
 var
-  Plan: TList<TRemoval>;
+  Plan: TList<TPackageRegistryEntry>;
   Entries: TStringList;
   Matched: TArray<Boolean>;
-  Item: TRemoval;
+  Item: TPackageRegistryEntry;
   Selected: Boolean;
-  Registry: TRegistry;
 begin
-  if (Specs.Count = 0) or (Length(Targets) = 0) then
-    raise EArgumentException.Create('A package and an installed IDE are required.');
+  if Specs.Count = 0 then
+    raise EArgumentException.Create('A package is required.');
+  if Length(Targets) = 0 then
+    FailWithExit('No matching installed IDEs.', HelperIDENotFound);
   SetLength(Matched, Specs.Count);
-  Plan := TList<TRemoval>.Create;
+  Plan := TList<TPackageRegistryEntry>.Create;
   Entries := TStringList.Create;
-  Registry := TRegistry.Create(KEY_SET_VALUE);
   try
-    Registry.RootKey := HKEY_CURRENT_USER;
     for var Target in Targets do
-      for var SubKey in PackageKeys do begin
-        Item.Target := Target.Name;
+      for var SubKey in SubKeys do begin
+        Item.Target := Target;
+        Item.SubKey := SubKey;
         Item.Key := PackageSubKey(Target, SubKey);
         RegistryValues(Item.Key, Entries);
         for var Entry in Entries do begin
@@ -956,41 +1034,97 @@ begin
       end;
     for var I := 0 to High(Matched) do
       if not Matched[I] then
-        raise EArgumentException.CreateFmt('No selected IDE has a registry entry for %s.', [Specs[I]]);
-    for Item in Plan do begin
-      if not DryRun then begin
-        if not Registry.OpenKey(Item.Key, False) then
-          raise EOSError.CreateFmt('Cannot open HKCU\%s for writing: %s', [Item.Key, Registry.LastErrorMsg]);
-        if not Registry.DeleteValue(Item.ValueName) and (Registry.LastError <> ERROR_FILE_NOT_FOUND) then
-          raise EOSError.CreateFmt('Cannot remove %s from HKCU\%s: %s',
-            [Item.ValueName, Item.Key, Registry.LastErrorMsg]);
-        Registry.CloseKey;
-      end;
-      if not Quiet then begin
-        if DryRun then
-          Write('Would unregister')
-        else
-          Write('Unregistered');
-        WriteLn(#9, Item.Target, #9, Item.ValueName, #9, 'HKCU\', Item.Key);
-      end;
-    end;
+        FailWithExit(Format('No selected IDE has a registry entry for %s.', [Specs[I]]), HelperNoMatch);
+    Result := Plan.ToArray;
   finally
-    Registry.Free;
     Entries.Free;
     Plan.Free;
   end;
 end;
 
-function QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer): Boolean;
+procedure UnregisterPackages(Specs: TStrings; const Targets: TPackageTargets; DryRun: Boolean; Quiet: Boolean);
+var
+  Plan: TArray<TPackageRegistryEntry>;
+  Registry: TRegistry;
+begin
+  Plan := FindPackageEntries(Specs, Targets, [KnownPackages, KnownIDEPackages,
+    DisabledPackages, DisabledIDEPackages]);
+  Registry := TRegistry.Create(KEY_SET_VALUE);
+  try
+    Registry.RootKey := HKEY_CURRENT_USER;
+    for var Item in Plan do begin
+      if not DryRun then begin
+        OpenPackageKey(Registry, Item.Key, False);
+        RemovePackageValue(Registry, Item.ValueName);
+        Registry.CloseKey;
+      end;
+      if not Quiet then
+        WriteLn(IfThen(DryRun, 'Would unregister', 'Unregistered'), #9,
+          Item.Target.Name, #9, Item.ValueName, #9, 'HKCU\', Item.Key);
+    end;
+  finally
+    Registry.Free;
+  end;
+end;
+
+procedure SetPackagesEnabled(Specs: TStrings; const Targets: TPackageTargets; Enabled, DryRun: Boolean);
+var
+  Plan: TArray<TPackageRegistryEntry>;
+  Entries: TStringList;
+  Registry: TRegistry;
+  Action, Key: string;
+begin
+  Plan := FindPackageEntries(Specs, Targets, [KnownPackages, KnownIDEPackages]);
+  if Enabled then
+    Action := IfThen(DryRun, 'Would enable', 'Enabled')
+  else
+    Action := IfThen(DryRun, 'Would disable', 'Disabled');
+  Entries := TStringList.Create;
+  Registry := TRegistry.Create(KEY_SET_VALUE);
+  try
+    Registry.RootKey := HKEY_CURRENT_USER;
+    for var Item in Plan do begin
+      if not DryRun then
+        if Enabled then begin
+          // Older registrations may have a marker in either disabled key.
+          for var SubKey in TArray<string>.Create(DisabledPackages, DisabledIDEPackages) do begin
+            Key := PackageSubKey(Item.Target, SubKey);
+            RegistryValues(Key, Entries);
+            for var Entry in Entries do
+              if EntriesMatch(Entry, Item.ValueName, Item.Target) then begin
+                OpenPackageKey(Registry, Key, False);
+                RemovePackageValue(Registry, Entry);
+                Registry.CloseKey;
+              end;
+          end;
+        end else begin
+          Key := PackageSubKey(Item.Target, IfThen(Item.SubKey = KnownIDEPackages, DisabledIDEPackages, DisabledPackages));
+          RegistryValues(Key, Entries);
+          if not EntryInList(Item.ValueName, Entries, Item.Target) then begin
+            OpenPackageKey(Registry, Key, True);
+            Registry.WriteString(Item.ValueName, ReadEntryDescription(Item.Target, Item.ValueName));
+            Registry.CloseKey;
+          end;
+        end;
+      WriteLn(Action, #9, Item.Target.Name, #9, Item.ValueName);
+    end;
+  finally
+    Registry.Free;
+    Entries.Free;
+  end;
+end;
+
+function QueryPackages(Specs: TStrings; const Targets: TPackageTargets; CompilerOverride: Integer; RequireEnabled: Boolean): Boolean;
 var
   FileSpecs, Files, Names, Known, Disabled: TStringList;
   Info: TPackageInfo;
   Registration: TPackageRegistration;
-  Entry, Status: string;
-  Found, FoundInTarget: Boolean;
+  Entry, Status, ActiveStatus, EntryType: string;
+  Layout: TPackageRegistryLayout;
+  Found, FoundInTarget, Enabled: Boolean;
 begin
   if Length(Targets) = 0 then
-    raise EArgumentException.Create('No matching installed IDEs.');
+    FailWithExit('No matching installed IDEs.', HelperIDENotFound);
   FileSpecs := TStringList.Create;
   Files := TStringList.Create;
   Names := TStringList.Create;
@@ -1003,30 +1137,35 @@ begin
       else
         Names.Add(Spec);
     ExpandPackageSpecs(FileSpecs, Files);
+    ActiveStatus := IfThen(RequireEnabled, 'Enabled', 'Registered');
     Result := True;
-    WriteLn('IDE', #9, 'Status', #9, 'Package');
+    WriteLn('IDE', #9, 'Status', #9, 'Type', #9, 'Package');
     for var Spec in Names do begin
       Found := False;
       for var Target in Targets do begin
-        ReadKnownAndDisabled(Target, Known, Disabled);
+        Layout := ReadKnownAndDisabled(Target, Known, Disabled);
         FoundInTarget := False;
-        for Entry in Known do
+        for var I := 0 to Known.Count - 1 do begin
+          Entry := Known[I];
           if MatchFileName(Spec, PackageBaseName(Entry)) then begin
             FoundInTarget := True;
-            Status := 'Registered';
-            if EntryInList(Entry, Disabled, Target) then
-              Status := 'Disabled'
-            else
-              Found := True;
-            WriteLn(Target.Name, #9, Status, #9, Entry);
+            Enabled := not EntryInList(Entry, Disabled, Target);
+            Status := IfThen(Enabled, ActiveStatus, 'Disabled');
+            Found := Found or Enabled or not RequireEnabled;
+            EntryType := IfThen(I >= Layout.FirstIDEKnown, 'IDE', 'User');
+            WriteLn(Target.Name, #9, Status, #9, EntryType, #9, Entry);
           end;
-        for Entry in Disabled do
+        end;
+        for var I := 0 to Disabled.Count - 1 do begin
+          Entry := Disabled[I];
           if MatchFileName(Spec, PackageBaseName(Entry)) and not EntryInList(Entry, Known, Target) then begin
             FoundInTarget := True;
-            WriteLn(Target.Name, #9, 'Disabled', #9, Entry);
+            EntryType := IfThen(I >= Layout.FirstIDEDisabled, 'IDE', 'User');
+            WriteLn(Target.Name, #9, 'Disabled', #9, EntryType, #9, Entry);
           end;
+        end;
         if not FoundInTarget then
-          WriteLn(Target.Name, #9, 'Missing', #9, Spec);
+          WriteLn(Target.Name, #9, 'Missing', #9, #9, Spec);
       end;
       Result := Found and Result;
     end;
@@ -1036,6 +1175,7 @@ begin
         Info.Compiler := CompilerOverride;
       Found := False;
       for var Target in Targets do begin
+        EntryType := '';
         if not Info.DesignTime then
           Status := 'Runtime only'
         else if Info.Compiler = 0 then
@@ -1043,17 +1183,19 @@ begin
         else if not IsCompatible(Target, Info) then
           Status := 'Incompatible'
         else begin
-          ReadKnownAndDisabled(Target, Known, Disabled);
+          Layout := ReadKnownAndDisabled(Target, Known, Disabled);
           Registration := FindRegistration(Target, Info.FileName, Known, Disabled, False, Entry);
-          if Registration.Enabled then begin
-            Status := 'Registered';
-            Found := True;
-          end else if Entry <> '' then
-            Status := 'Disabled'
-          else
+          if Registration.Registered then begin
+            Status := IfThen(Registration.Enabled, ActiveStatus, 'Disabled');
+            Found := Found or Registration.Enabled or not RequireEnabled;
+            EntryType := IfThen(Known.IndexOf(Entry) >= Layout.FirstIDEKnown, 'IDE', 'User');
+          end else if Entry <> '' then begin
+            Status := 'Disabled';
+            EntryType := IfThen(Disabled.IndexOf(Entry) >= Layout.FirstIDEDisabled, 'IDE', 'User');
+          end else
             Status := 'Missing';
         end;
-        WriteLn(Target.Name, #9, Status, #9, Info.FileName);
+        WriteLn(Target.Name, #9, Status, #9, EntryType, #9, Info.FileName);
       end;
       Result := Found and Result;
     end;

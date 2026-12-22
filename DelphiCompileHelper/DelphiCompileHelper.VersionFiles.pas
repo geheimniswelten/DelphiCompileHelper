@@ -12,7 +12,7 @@ implementation
 uses
   Winapi.Windows, System.IOUtils, System.RegularExpressions, System.StrUtils,
   System.SysUtils, System.Variants, System.Win.ComObj,
-  DelphiCompileHelper.SourceResources, DelphiCompileHelper.VersionBinary,
+  DelphiCompileHelper.ExitCodes, DelphiCompileHelper.SourceResources, DelphiCompileHelper.VersionBinary,
   DelphiCompileHelper.VersionProject, DelphiCompileHelper.VersionRC;
 
 type
@@ -157,12 +157,13 @@ end;
 
 procedure AddResource(const Path: string; Scripts, Resources: TStrings);
 begin
-  if (Path = '') or not FileExists(Path) then
-    Exit;
   var Ext := ExtractFileExt(Path);
-  if SameText(Ext, '.rc') and (Scripts.IndexOf(Path) < 0) then
-    Scripts.Add(Path)
-  else if MatchText(Ext, ['.res', '.dres']) and (Resources.IndexOf(Path) < 0) then
+  if not MatchText(Ext, ['.rc', '.res', '.dres']) or not InputFileExists(Path) then
+    Exit;
+  if SameText(Ext, '.rc') then begin
+    if Scripts.IndexOf(Path) < 0 then
+      Scripts.Add(Path);
+  end else if Resources.IndexOf(Path) < 0 then
     Resources.Add(Path);
 end;
 
@@ -234,23 +235,23 @@ begin
   end;
 
   Project := ChangeFileExt(Input, '.dproj');
-  if FileExists(Project) and ReadVersions(Project, FileVersion, ProductVersion) then
+  if InputFileExists(Project) and ReadVersions(Project, FileVersion, ProductVersion) then
     Exit(Project);
 
   Scripts := TStringList.Create;
   Resources := TStringList.Create;
   try
     Source := '';
-    if FileExists(Project) then
+    if InputFileExists(Project) then
       Source := ReadProjectSources(Project, Scripts, Resources);
     if MatchText(Ext, ['.dpr', '.dpk']) then
       Source := Input
     else if Source = '' then begin
       Source := ChangeFileExt(Input, '.dpr');
-      if not FileExists(Source) then
+      if not InputFileExists(Source) then
         Source := ChangeFileExt(Input, '.dpk');
     end;
-    if FileExists(Source) then
+    if InputFileExists(Source) then
       ReadSourceResources(Source, Scripts, Resources)
     else
       for var ResourceExt in ['.rc', '.res', '.dres'] do
@@ -378,8 +379,7 @@ begin
   end;
 
   Input := ExpandFileName(Positionals[Count - 1]);
-  if not FileExists(Input) then
-    raise EArgumentException.Create('File not found: ' + Input);
+  RequireInputFile(Input);
   if not GetOnly and MatchText(ExtractFileExt(Input), ['.exe', '.dll', '.bpl']) then
     raise EArgumentException.Create('Specify the project, RC, RES or DRES file to change a version.');
 

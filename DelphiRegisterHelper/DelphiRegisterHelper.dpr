@@ -6,6 +6,7 @@ uses
   Winapi.Windows, Winapi.ActiveX, System.SysUtils,
   Vcl.Forms,
   RegisterMain in 'RegisterMain.pas',
+  DelphiCompileHelper.ExitCodes in '..\DelphiCompileHelper\DelphiCompileHelper.ExitCodes.pas',
   DelphiCompileHelper.Installations in '..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas',
   DelphiCompileHelper.Packages in '..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas',
   DelphiCompileHelper.Version in '..\DelphiCompileHelper\DelphiCompileHelper.Version.pas';
@@ -33,7 +34,7 @@ begin
       CloseFile(Destination);
     end;
   except
-    on E: EInOutError do ExitCode := 1;
+    on E: EInOutError do ExitCode := HelperError;
   end;
 end;
 
@@ -49,9 +50,7 @@ procedure ReportStartupError(E: Exception);
 var
   Attached: Boolean;
 begin
-  ExitCode := 1;
-  if E is EArgumentException then
-    ExitCode := 2;
+  ExitCode := HelperExitCode(E);
 
   Attached := False;
   if not HasStandardStream(STD_ERROR_HANDLE) and not HasStandardStream(STD_OUTPUT_HANDLE) then

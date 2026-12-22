@@ -382,7 +382,7 @@ begin
           if IDECode(Version) = 0 then
             Continue;
           // Ignore unrelated product branches and stale profile registrations.
-          if not SameText(Profile, 'BDS') and not SameText(Profile, 'Delphi')
+          if not MatchText(Profile, ['BDS', 'Delphi'])
               and (RegText(Vendors[V] + '\' + Profile + '\' + Version, 'App') = '')
               and (RegText(Vendors[V] + '\' + Profile + '\' + Version, 'App x64') = '') then
             Continue;
@@ -449,7 +449,7 @@ begin
   ShortName := ReplaceText(VersionName, '.x', '');
   Suffix := '-' + DelphiProfileName(D);
   HasProfile := SameText(Name, VersionName + Suffix) or SameText(Name, ShortName + Suffix);
-  Result := HasProfile or SameText(Name, VersionName) or SameText(Name, ShortName);
+  Result := HasProfile or MatchText(Name, [VersionName, ShortName]);
 end;
 
 function FindDelphi(Name: string; const Profiles: string): Integer;

@@ -8,6 +8,7 @@ uses
   DelphiCompileHelper.Installations in '..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas',
   DelphiCompileHelper.Packages in '..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas',
   DelphiCompileHelper.Version in '..\DelphiCompileHelper\DelphiCompileHelper.Version.pas',
+  DelphiCompileHelper.VersionBinary in '..\DelphiCompileHelper\DelphiCompileHelper.VersionBinary.pas',
   RegisterModel in 'RegisterModel.pas',
   RegisterMain in 'RegisterMain.pas';
 

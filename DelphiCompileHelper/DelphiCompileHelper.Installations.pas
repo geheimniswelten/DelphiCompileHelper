@@ -29,7 +29,6 @@ function  EnvironmentScript(const D: TDelphi): string;
 procedure LoadDelphis;
 function  CompareDelphiVersions(const Left, Right: TDelphi): Integer;
 function  DelphiEdition(const D: TDelphi): string;
-function  Newest: Integer;
 function  FindDelphi(Name: string; const Profiles: string = ''): Integer;
 function  DelphiProfileName(const D: TDelphi): string;
 function  DelphiProfileList(Value: string): TArray<string>;
@@ -488,11 +487,6 @@ begin
     if (Result < 0) or (CompareDelphiVersions(D, Delphis[Result]) > 0) then
       Result := i;
   end;
-end;
-
-function Newest: Integer;
-begin
-  Result := FindDelphi(DefaultDelphiVersion);
 end;
 
 function IsDelphiVersionList(const Value: string): Boolean;

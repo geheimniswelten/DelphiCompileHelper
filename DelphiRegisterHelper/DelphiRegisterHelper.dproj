@@ -70,6 +70,7 @@
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Installations.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Packages.pas"/>
         <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.Version.pas"/>
+        <DCCReference Include="..\DelphiCompileHelper\DelphiCompileHelper.VersionBinary.pas"/>
         <DCCReference Include="RegisterModel.pas"/>
         <DCCReference Include="RegisterMain.pas"/>
         <None Include="DelphiRegisterHelper.manifest"/>

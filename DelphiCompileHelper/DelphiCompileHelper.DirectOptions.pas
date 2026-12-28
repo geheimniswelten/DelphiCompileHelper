@@ -5,13 +5,14 @@ interface
 uses
   System.Classes, DelphiCompileHelper.Installations;
 
-procedure PrepareDirectOptions(const D: TDelphi; const SourceFile, Platform, Config, Mode: string;
-  Env, NativeArgs, Properties, Options: TStrings; out BplOutput: string);
+function SourceBinaryName(const D: TDelphi; const SourceFile, DefaultExt: string; NativeArgs: TStrings = nil): string;
+procedure PrepareDirectOptions(const D: TDelphi; const SourceFile, Platform, Config, Mode: string; Env, NativeArgs, Properties, Options: TStrings; out BplOutput, BinaryOutput: string);
 
 implementation
 
 uses
-  System.IOUtils, System.StrUtils, System.SysUtils, DelphiCompileHelper.Environment;
+  System.IOUtils, System.StrUtils, System.SysUtils, System.RegularExpressions,
+  DelphiCompileHelper.Environment;
 
 type
   TOutputKind = (okExe, okBpl, okDcp, okDcu);
@@ -159,8 +160,115 @@ begin
   end;
 end;
 
+function SourceBinaryName(const D: TDelphi; const SourceFile, DefaultExt: string; NativeArgs: TStrings): string;
+const
+  PascalToken = '''(?:''''|[^''])*''|//[^\r\n]*|\{[^}]*\}|\(\*[\s\S]*?\*\)|\w+';
+var
+  Source, Kind, Ext, Prefix, Suffix, Version, Directive, Value: string;
+  Depth: Integer;
+  ExplicitExt: Boolean;
+
+  function WithDot(const Text: string): string;
+  begin
+    Result := Text;
+    if (Text <> '') and not StartsStr('.', Text) then
+      Result := '.' + Text;
+  end;
+
+begin
+  Result := '';
+  Ext := DefaultExt;
+  ExplicitExt := Ext <> '';
+  if NativeArgs <> nil then
+    for var Arg in NativeArgs do
+      if StartsText('-TX', Arg) or StartsText('/TX', Arg) then begin
+        Ext := Unquote(Copy(Arg, 4, MaxInt));
+        ExplicitExt := True;
+      end else if StartsText('--lib-suffix:', Arg) then
+        Suffix := Unquote(Copy(Arg, 14, MaxInt))
+      else if StartsText('--lib-version:', Arg) then
+        Version := Unquote(Copy(Arg, 15, MaxInt))
+      else if StartsStr('@', Arg) then
+        Exit;
+
+  // A guessed name could move an unrelated file. Ignore strings and comments,
+  // and leave the name unresolved if it depends on an include or a condition.
+  try
+    Source := TFile.ReadAllText(SourceFile);
+  except
+    Exit; // Output detection is optional. Let DCC diagnose unreadable source.
+  end;
+  Depth := 0;
+  for var Token in TRegEx.Matches(Source, PascalToken) do begin
+    if StartsStr('{$', Token.Value) then
+      Directive := Copy(Token.Value, 3, Token.Length - 3)
+    else if StartsStr('(*$', Token.Value) then
+      Directive := Copy(Token.Value, 4, Token.Length - 5)
+    else begin
+      if (Kind = '') and not StartsStr('//', Token.Value) and not StartsStr('{', Token.Value)
+          and not StartsStr('(*', Token.Value) then begin
+        if (Depth > 0) or not MatchText(Token.Value, ['program', 'library', 'package']) then
+          Exit;
+        Kind := Token.Value;
+      end;
+      Continue;
+    end;
+
+    var Match := TRegEx.Match(Directive, '\A\s*(\w+)\s*([\s\S]*)\z');
+    if not Match.Success then
+      Continue;
+    Directive := Match.Groups[1].Value;
+    Value := Trim(Match.Groups[2].Value);
+    if MatchText(Directive, ['IF', 'IFDEF', 'IFNDEF', 'IFOPT']) then
+      Inc(Depth)
+    else if MatchText(Directive, ['ENDIF', 'IFEND']) then
+      Dec(Depth)
+    else if SameText(Directive, 'INCLUDE') or (SameText(Directive, 'I') and not MatchStr(Value, ['+', '-'])) then
+      Exit
+    else if MatchText(Directive, ['E', 'EXTENSION', 'LIBPREFIX', 'LIBSUFFIX', 'LIBVERSION']) then begin
+      if Depth <> 0 then
+        Exit;
+      if SameText(Directive, 'LIBSUFFIX') and SameText(Value, 'AUTO') then begin
+        // The package suffix predates today's CompilerVersion numbering.
+        case D.Compiler of
+          200: Suffix := '120';
+          210..360: Suffix := IntToStr(D.Compiler - 70);
+          else
+            if D.Compiler < 370 then Exit;
+            Suffix := IntToStr(D.Compiler);
+        end;
+      end else begin
+        if StartsStr('''', Value) then
+          Value := AnsiDequotedStr(Value, '''');
+        if MatchText(Directive, ['E', 'EXTENSION']) then begin
+          Ext := Value;
+          ExplicitExt := True;
+        end else if SameText(Directive, 'LIBPREFIX') then Prefix := Value
+        else if SameText(Directive, 'LIBSUFFIX') then Suffix := Value
+        else Version := Value;
+      end;
+    end;
+  end;
+
+  if (Kind = '') or (Depth <> 0) or (SameText(Kind, 'package') <> SameText(ExtractFileExt(SourceFile), '.dpk')) then
+    Exit;
+  if not ExplicitExt then
+    if SameText(Kind, 'program') then
+      Ext := '.exe'
+    else if SameText(Kind, 'library') then
+      Ext := '.dll'
+    else
+      Ext := '.bpl';
+  Result := ChangeFileExt(ExtractFileName(SourceFile), '');
+  if not SameText(Kind, 'program') then
+    Result := Prefix + Result + Suffix + WithDot(Version);
+  Result := Result + WithDot(Ext);
+  if not TPath.HasValidFileNameChars(Result, False) or EndsStr('.', Result) or EndsStr(' ', Result) then
+    Result := '';
+end;
+
 procedure PrepareDirectOptions(const D: TDelphi; const SourceFile, Platform, Config, Mode: string;
-  Env, NativeArgs, Properties, Options: TStrings; out BplOutput: string);
+  Env, NativeArgs, Properties, Options: TStrings; out BplOutput, BinaryOutput: string);
 var
   Directories: TOutputDirectories;
   Kind: TOutputKind;
@@ -246,6 +354,9 @@ begin
       Fail('Cannot create compiler output directory: ' + Directories[OutputKind], False);
   end;
   BplOutput := Directories[okBpl];
+  BinaryOutput := SourceBinaryName(D, SourceFile, '', NativeArgs);
+  if BinaryOutput <> '' then
+    BinaryOutput := TPath.Combine(IfThen(PackageProject, BplOutput, Directories[okExe]), BinaryOutput);
 end;
 
 end.
